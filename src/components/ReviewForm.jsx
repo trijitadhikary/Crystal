@@ -1,0 +1,131 @@
+import { useEffect, useState } from 'react';
+import { DIMENSIONS, SCALE, Provider } from './Bits.jsx';
+import { coachReview } from '../lib/ai.js';
+import { saveReview } from '../lib/store.js';
+import { currentPeriod, shiftPeriod, periodLabel } from '../lib/dates.js';
+
+const blank = { output_quality: 0, attendance: 0, teamwork: 0 };
+
+export default function ReviewForm({ employee, manager, history, onSaved }) {
+  const cur = currentPeriod();
+  const [period, setPeriod] = useState(cur);
+  const existing = history.find((r) => r.period === period);
+  const [scores, setScores] = useState(blank);
+  const [comment, setComment] = useState('');
+  const [coach, setCoach] = useState(null);       // last AI check result
+  const [checkedText, setCheckedText] = useState(''); // what the last check was run on
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState(null);
+
+  // Load an existing review for the chosen month, or start empty.
+  useEffect(() => {
+    setScores(existing ? { output_quality: existing.output_quality, attendance: existing.attendance, teamwork: existing.teamwork } : blank);
+    setComment(existing ? existing.comment : '');
+    setCoach(existing?.ai_check || null);
+    setCheckedText(existing?.ai_check ? key(existing, existing.comment) : '');
+  }, [employee.id, period, existing?.id]); // eslint-disable-line
+  useEffect(() => setMsg(null), [employee.id, period]);
+
+  const key = (s, c) => `${s.output_quality}${s.attendance}${s.teamwork}|${c.trim()}`;
+  const complete = DIMENSIONS.every((d) => scores[d.key] > 0) && comment.trim().length >= 10;
+  const stale = coach && checkedText !== key(scores, comment);
+  const prior = history.filter((r) => r.period < period).slice(-3);
+
+  async function runCoach() {
+    setBusy('coach'); setMsg(null);
+    const res = await coachReview({ employee, scores, comment, history: prior });
+    setCoach(res); setCheckedText(key(scores, comment)); setBusy('');
+    return res;
+  }
+
+  async function submit(e, force = false) {
+    e?.preventDefault();
+    if (!complete) { setMsg({ type: 'error', text: 'Score all three dimensions and write a comment of at least a sentence.' }); return; }
+    let check = coach;
+    if (!check || stale) check = await runCoach();
+    if (check.alignment === 'mismatch' && !force) {
+      setMsg({ type: 'warn', text: 'The AI coach thinks the comment and scores disagree. Review the flags below, then submit anyway or adjust.' });
+      return;
+    }
+    setBusy('save');
+    try {
+      const saved = await saveReview({
+        employee_id: employee.id, employee_name: employee.name,
+        manager_id: manager.id, manager_name: manager.name,
+        period, ...scores, comment: comment.trim(),
+        ai_check: { alignment: check.alignment, mismatches: check.mismatches, specificity: check.specificity, provider: check.provider, overridden: check.alignment === 'mismatch' },
+      });
+      setMsg({ type: 'ok', text: `Saved ${employee.name}'s ${periodLabel(period)} review.` });
+      onSaved(saved);
+    } catch (err) {
+      setMsg({ type: 'error', text: `Could not save: ${err.message}` });
+    }
+    setBusy('');
+  }
+
+  return (
+    <form className="card review-form" onSubmit={submit}>
+      <div className="card-head">
+        <h3>{existing ? 'Update review' : 'New review'}</h3>
+        <select aria-label="Review month" value={period} onChange={(e) => setPeriod(e.target.value)}>
+          {[0, -1, -2].map((d) => { const p = shiftPeriod(cur, d); return <option key={p} value={p}>{periodLabel(p)}{history.some((r) => r.period === p) ? ' ✓' : ''}</option>; })}
+        </select>
+      </div>
+
+      {DIMENSIONS.map((d) => (
+        <fieldset key={d.key} className="scale">
+          <legend>{d.label}</legend>
+          <div className="scale-row">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <label key={n} className={`seg s${n} ${scores[d.key] === n ? 'on' : ''}`}>
+                <input type="radio" name={d.key} value={n} checked={scores[d.key] === n} onChange={() => setScores({ ...scores, [d.key]: n })} />
+                <b>{n}</b><span>{SCALE[n]}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ))}
+
+      <label htmlFor="comment" className="lbl">Comment</label>
+      <textarea id="comment" rows={5} value={comment} onChange={(e) => setComment(e.target.value)}
+        placeholder="What did they deliver, how did they work with others, and what should they do next month?" />
+
+      <div className="form-actions">
+        <button type="button" className="btn" onClick={runCoach} disabled={!complete || !!busy}>
+          {busy === 'coach' ? 'Checking…' : 'Check with AI coach'}
+        </button>
+        <button type="submit" className="btn primary" disabled={!!busy}>{busy === 'save' ? 'Saving…' : existing ? 'Update review' : 'Submit review'}</button>
+      </div>
+
+      {msg && (
+        <div className={`msg ${msg.type}`} role="status">
+          {msg.text}
+          {msg.type === 'warn' && <button type="button" className="btn small" onClick={(e) => submit(e, true)}>Submit anyway</button>}
+        </div>
+      )}
+
+      {coach && (
+        <div className={`coach ${coach.alignment}`}>
+          <div className="coach-head">
+            <b>{coach.alignment === 'mismatch' ? 'Scores and comment disagree' : 'Scores and comment are consistent'}</b>
+            {coach.specificity && <span className="spec">Specificity {coach.specificity}/5</span>}
+            {stale && <span className="stale">edited since check</span>}
+          </div>
+          {coach.mismatches?.length > 0 && (
+            <ul className="flags">{coach.mismatches.map((m, i) => <li key={i}><b>{m.dimension}:</b> {m.note}</li>)}</ul>
+          )}
+          {coach.issues?.length > 0 && <ul className="issues">{coach.issues.map((s, i) => <li key={i}>{s}</li>)}</ul>}
+          {coach.rewrite && (
+            <div className="rewrite">
+              <h4>Suggested rewrite</h4>
+              <p>{coach.rewrite}</p>
+              <button type="button" className="btn small" onClick={() => setComment(coach.rewrite)}>Use this text</button>
+              <span className="hint"> Replace any [placeholder] with a real example before submitting.</span>
+            </div>
+          )}
+          <Provider name={coach.provider} />
+        </div>
+      )}
+    </form>
+  );
+}
