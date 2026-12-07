@@ -16,7 +16,11 @@ async function viaProxy(messages, json) {
     headers: { 'Content-Type': 'application/json', apikey: KEY, Authorization: `Bearer ${KEY}` },
     body: JSON.stringify({ messages, json }),
   });
-  if (!res.ok) throw new Error(`AI proxy ${res.status}`);
+  if (!res.ok) {
+    const err = new Error(`AI proxy ${res.status}`);
+    err.missing = res.status === 404; // function not deployed
+    throw err;
+  }
   const data = await res.json();
   if (!data.text) throw new Error('AI proxy returned no text');
   return { text: data.text, provider: data.provider || 'edge function' };
@@ -40,7 +44,11 @@ async function viaPollinations(messages, json) {
 
 export async function chat(messages, { json = false } = {}) {
   if (PROXY && !proxyDown) {
-    try { return await viaProxy(messages, json); } catch (e) { proxyDown = true; console.warn(e); }
+    try { return await viaProxy(messages, json); } catch (e) {
+      // Only stop using the proxy if it doesn't exist; provider errors (rate limits) are retried next call.
+      if (e.missing) proxyDown = true;
+      console.warn(e);
+    }
   }
   return viaPollinations(messages, json);
 }
