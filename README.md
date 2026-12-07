@@ -44,7 +44,7 @@ npm run dev
 Without Supabase variables, the app runs in **demo mode**: data is seeded and saved in the browser's localStorage.
 
 ### 3. Hosting (GitHub Pages)
-`.github/workflows/deploy.yml` builds and deploys on every push. Set these repository **variables** (Settings → Secrets and variables → Actions → Variables):
+Before the first deployment, open Settings → Pages and set **Build and deployment → Source** to **GitHub Actions**. The workflow at `.github/workflows/deploy.yml` then builds and deploys on every push. Set these repository **variables** (Settings → Secrets and variables → Actions → Variables):
 `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and optionally `AI_PROXY_URL`. The anon/publishable key is meant to be public; RLS controls access.
 
 ## Logins (hardcoded)
