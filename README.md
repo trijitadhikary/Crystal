@@ -28,6 +28,7 @@ Every AI feature has a deterministic fallback (rule-based checks, computed trend
 ### 1. Supabase
 1. Create a free project at supabase.com.
 2. SQL editor → run `supabase/schema.sql` (creates `reviews`, one row per employee per month, with RLS policies for this prototype).
+   `supabase/ai_evaluation_schema.sql` is a separate reference schema for agent versions, evaluation datasets and runs, observations, metrics, and MLflow metadata; it is not used by the check-in UI.
 3. Optional but recommended: deploy the AI proxy and set a free key.
    ```bash
    supabase functions deploy ai --no-verify-jwt --project-ref YOUR_REF
@@ -44,7 +45,7 @@ npm run dev
 Without Supabase variables, the app runs in **demo mode**: data is seeded and saved in the browser's localStorage.
 
 ### 3. Hosting (GitHub Pages)
-`.github/workflows/deploy.yml` builds and deploys on every push. Enable it once under Settings → Pages → Source: **GitHub Actions**.
+Before the first deployment, open Settings → Pages and set **Build and deployment → Source** to **GitHub Actions**. The workflow at `.github/workflows/deploy.yml` then builds and deploys on every push.
 The production Supabase URL and publishable key live in `.env.production`. The publishable key is meant to be public; RLS controls access.
 
 ## Logins (hardcoded)
