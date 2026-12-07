@@ -72,6 +72,10 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
         </select>
       </div>
 
+      <ul className="scale-guide" aria-label="Score guide">
+        {[1, 2, 3, 4, 5].map((n) => <li key={n}><b>{n}</b>{SCALE[n]}</li>)}
+      </ul>
+
       {DIMENSIONS.map((d) => (
         <fieldset key={d.key} className="scale">
           <legend>{d.label}</legend>
