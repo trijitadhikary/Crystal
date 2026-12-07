@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
     const gemini = Deno.env.get('GEMINI_API_KEY');
     const attempts: { label: string; run: () => Promise<string> }[] = [];
     if (groq) {
-      const models = [Deno.env.get('GROQ_MODEL'), 'llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'llama-3.1-8b-instant'].filter(Boolean) as string[];
+      const models = [Deno.env.get('GROQ_MODEL'), 'openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'].filter(Boolean) as string[];
       for (const m of models) attempts.push({ label: `Groq · ${m}`, run: () => openAICompatible('https://api.groq.com/openai/v1/chat/completions', groq, m, messages, !!json) });
     }
     if (gemini) {
