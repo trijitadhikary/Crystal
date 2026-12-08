@@ -7,6 +7,8 @@ A small internal tool for monthly performance check-ins for a team of 20.
 
 Stack: React 18 + Vite, Supabase (Postgres), a free LLM API, hosted on GitHub Pages.
 
+For a guided tour of how everything fits together, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Where AI adds value
 
 AI sits at the three points where a manager or employee would otherwise have to do judgment work by hand:
