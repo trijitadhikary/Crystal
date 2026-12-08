@@ -90,7 +90,7 @@ create table if not exists public.reviews (
   manager_id     text not null,
   manager_name   text not null,
   team_id        text references public.teams(id),
-  period         text not null check (period ~ '^\\d{4}-(0[1-9]|1[0-2])$'),
+  period         text not null check (period ~ '^\d{4}-(0[1-9]|1[0-2])$'),
   output_quality smallint not null check (output_quality between 1 and 5),
   attendance     smallint not null check (attendance between 1 and 5),
   teamwork       smallint not null check (teamwork between 1 and 5),
