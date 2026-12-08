@@ -46,6 +46,7 @@ export async function getProfile(authUser) {
       .from('employees')
       .select('id, name, title')
       .eq('id', profile.employee_id)
+      .eq('team_id', profile.team_id)
       .single();
     raiseIfError(employeeError);
     return { id: authUser.id, name: employee.name, title: employee.title, role: 'employee', employeeId: employee.id, teamId: profile.team_id };
@@ -53,16 +54,27 @@ export async function getProfile(authUser) {
   return { id: authUser.id, name: profile.display_name, title: 'Manager', role: 'manager', teamId: profile.team_id };
 }
 
-export async function listEmployees() {
+export async function listEmployees(teamId) {
+  if (!teamId) throw new Error('A team ID is required to list employees.');
   const client = requireSupabase();
-  const { data, error } = await client.from('employees').select('id, name, title').order('name');
+  const { data, error } = await client
+    .from('employees')
+    .select('id, name, title')
+    .eq('team_id', teamId)
+    .order('name');
   raiseIfError(error);
   return data || [];
 }
 
-export async function listReviews() {
+export async function listReviews(teamId, employeeId) {
+  if (!teamId) throw new Error('A team ID is required to list reviews.');
   const client = requireSupabase();
-  const { data, error } = await client.from('reviews').select('*').order('period', { ascending: true });
+  let query = client
+    .from('reviews')
+    .select('*')
+    .eq('team_id', teamId);
+  if (employeeId) query = query.eq('employee_id', employeeId);
+  const { data, error } = await query.order('period', { ascending: true });
   raiseIfError(error);
   return (data || []).map((review) => ({ ...review, overall: Number(review.overall ?? overallScore(review)) }));
 }

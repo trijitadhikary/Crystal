@@ -9,7 +9,9 @@ import useTrend from './useTrend.js';
 export default function EmployeeDashboard({ employee }) {
   const [all, setAll] = useState(null);
   const [error, setError] = useState('');
-  useEffect(() => { listReviews().then(setAll).catch((e) => setError(errorMessage(e))); }, []);
+  useEffect(() => {
+    listReviews(employee.teamId, employee.employeeId).then(setAll).catch((e) => setError(errorMessage(e)));
+  }, [employee.teamId, employee.employeeId]);
   const mine = useMemo(() => (all || []).filter((r) => r.employee_id === employee.id).sort((a, b) => a.period.localeCompare(b.period)), [all, employee.id]);
   const [trend, rerun] = useTrend(employee, mine, mine.length >= 2);
 

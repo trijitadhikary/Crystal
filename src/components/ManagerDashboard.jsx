@@ -24,14 +24,14 @@ export default function ManagerDashboard({ manager }) {
   const load = useCallback(async () => {
     setError('');
     try {
-      const [data, roster] = await Promise.all([listReviews(), listEmployees()]);
+      const [data, roster] = await Promise.all([listReviews(manager.teamId), listEmployees(manager.teamId)]);
       setReviews(data);
       setEmployees(roster);
     } catch (e) {
       setError(errorMessage(e));
       throw e;
     }
-  }, []);
+  }, [manager.teamId]);
   useEffect(() => { load().catch(() => {}); }, [load]);
 
   async function loadSamples() {
