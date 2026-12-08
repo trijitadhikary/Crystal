@@ -23,6 +23,19 @@ export async function signIn(email, password) {
   raiseIfError(error);
 }
 
+export async function requestPasswordReset(email) {
+  const client = requireSupabase();
+  const redirectTo = new URL(import.meta.env.BASE_URL, window.location.origin).toString();
+  const { error } = await client.auth.resetPasswordForEmail(email.trim(), { redirectTo });
+  raiseIfError(error);
+}
+
+export async function resetPassword(password) {
+  const client = requireSupabase();
+  const { error } = await client.auth.updateUser({ password });
+  raiseIfError(error);
+}
+
 export async function signOut() {
   const client = requireSupabase();
   const { error } = await client.auth.signOut();

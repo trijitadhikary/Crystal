@@ -34,7 +34,7 @@ export default function App() {
     };
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event !== 'TOKEN_REFRESHED') resolveSession(session);
+      if (event !== 'TOKEN_REFRESHED' && event !== 'PASSWORD_RECOVERY') resolveSession(session);
     });
     return () => {
       active = false;
