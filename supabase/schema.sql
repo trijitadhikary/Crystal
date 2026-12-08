@@ -127,45 +127,49 @@ where r.employee_id = e.id and r.team_id is null;
 create index if not exists reviews_employee_idx on public.reviews (employee_id, period);
 create index if not exists reviews_team_period_idx on public.reviews (team_id, period);
 
-create or replace function public.current_profile_role()
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
+
+create or replace function private.current_profile_role()
 returns text
 language sql
 stable
 security definer
-set search_path = public
+set search_path = ''
 set row_security = off
 as $$
   select p.role from public.profiles p where p.user_id = (select auth.uid())
 $$;
 
-create or replace function public.current_team_id()
+create or replace function private.current_team_id()
 returns text
 language sql
 stable
 security definer
-set search_path = public
+set search_path = ''
 set row_security = off
 as $$
   select p.team_id from public.profiles p where p.user_id = (select auth.uid())
 $$;
 
-create or replace function public.current_employee_id()
+create or replace function private.current_employee_id()
 returns text
 language sql
 stable
 security definer
-set search_path = public
+set search_path = ''
 set row_security = off
 as $$
   select p.employee_id from public.profiles p where p.user_id = (select auth.uid())
 $$;
 
-revoke all on function public.current_profile_role() from public, anon;
-revoke all on function public.current_team_id() from public, anon;
-revoke all on function public.current_employee_id() from public, anon;
-grant execute on function public.current_profile_role() to authenticated;
-grant execute on function public.current_team_id() to authenticated;
-grant execute on function public.current_employee_id() to authenticated;
+revoke all on function private.current_profile_role() from public, anon;
+revoke all on function private.current_team_id() from public, anon;
+revoke all on function private.current_employee_id() from public, anon;
+grant execute on function private.current_profile_role() to authenticated;
+grant execute on function private.current_team_id() to authenticated;
+grant execute on function private.current_employee_id() to authenticated;
 revoke all on function public.validate_profile_scope() from public, anon, authenticated;
 
 alter table public.teams enable row level security;
@@ -176,17 +180,17 @@ alter table public.reviews enable row level security;
 drop policy if exists teams_select_member on public.teams;
 create policy teams_select_member on public.teams
 for select to authenticated
-using (id = (select public.current_team_id()));
+using (id = (select private.current_team_id()));
 
 drop policy if exists employees_select_team_or_self on public.employees;
 create policy employees_select_team_or_self on public.employees
 for select to authenticated
 using (
-  (select public.current_profile_role()) = 'manager'
-  and team_id = (select public.current_team_id())
-  or (select public.current_profile_role()) = 'employee'
-  and id = (select public.current_employee_id())
-  and team_id = (select public.current_team_id())
+  (select private.current_profile_role()) = 'manager'
+  and team_id = (select private.current_team_id())
+  or (select private.current_profile_role()) = 'employee'
+  and id = (select private.current_employee_id())
+  and team_id = (select private.current_team_id())
 );
 
 drop policy if exists profiles_select_self on public.profiles;
@@ -201,19 +205,19 @@ drop policy if exists reviews_select_team_or_self on public.reviews;
 create policy reviews_select_team_or_self on public.reviews
 for select to authenticated
 using (
-  (select public.current_profile_role()) = 'manager'
-  and team_id = (select public.current_team_id())
-  or (select public.current_profile_role()) = 'employee'
-  and employee_id = (select public.current_employee_id())
-  and team_id = (select public.current_team_id())
+  (select private.current_profile_role()) = 'manager'
+  and team_id = (select private.current_team_id())
+  or (select private.current_profile_role()) = 'employee'
+  and employee_id = (select private.current_employee_id())
+  and team_id = (select private.current_team_id())
 );
 
 drop policy if exists reviews_insert_team_manager on public.reviews;
 create policy reviews_insert_team_manager on public.reviews
 for insert to authenticated
 with check (
-  (select public.current_profile_role()) = 'manager'
-  and team_id = (select public.current_team_id())
+  (select private.current_profile_role()) = 'manager'
+  and team_id = (select private.current_team_id())
   and manager_id = (select auth.uid())::text
   and exists (
     select 1 from public.employees e
@@ -225,12 +229,12 @@ drop policy if exists reviews_update_team_manager on public.reviews;
 create policy reviews_update_team_manager on public.reviews
 for update to authenticated
 using (
-  (select public.current_profile_role()) = 'manager'
-  and team_id = (select public.current_team_id())
+  (select private.current_profile_role()) = 'manager'
+  and team_id = (select private.current_team_id())
 )
 with check (
-  (select public.current_profile_role()) = 'manager'
-  and team_id = (select public.current_team_id())
+  (select private.current_profile_role()) = 'manager'
+  and team_id = (select private.current_team_id())
   and manager_id = (select auth.uid())::text
   and exists (
     select 1 from public.employees e
