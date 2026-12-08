@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { listReviews, loadSampleHistory, backend } from '../lib/store.js';
 import { EMPLOYEES } from '../lib/users.js';
 import { teamFacts } from '../lib/ai.js';
@@ -17,9 +17,32 @@ export default function ManagerDashboard({ manager }) {
   const [selected, setSelected] = useState(null);
   const [filter, setFilter] = useState('all');
   const [q, setQ] = useState('');
+  const [loadingSample, setLoadingSample] = useState(false);
+  const [sampleError, setSampleError] = useState('');
 
-  const load = () => listReviews().then(setReviews).catch((e) => setError(e.message));
-  useEffect(() => { load(); }, []);
+  const load = useCallback(async () => {
+    setError('');
+    try {
+      const data = await listReviews();
+      setReviews(data);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  async function loadSamples() {
+    setLoadingSample(true);
+    setSampleError('');
+    try {
+      await loadSampleHistory();
+      await load();
+    } catch (e) {
+      setSampleError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoadingSample(false);
+    }
+  }
 
   const facts = useMemo(() => (reviews ? teamFacts(reviews) : null), [reviews]);
   const cur = currentPeriod();
@@ -66,7 +89,10 @@ export default function ManagerDashboard({ manager }) {
 
       {reviews.length === 0 && (
         <div className="msg warn">No reviews in the database yet.
-          <button className="btn small" onClick={async () => { await loadSampleHistory(); load(); }}>Load 3 months of sample history</button>
+          <button className="btn small" onClick={loadSamples} disabled={loadingSample}>
+            {loadingSample ? 'Loading sample history…' : 'Load 3 months of sample history'}
+          </button>
+          {sampleError && <span className="error" role="alert">Could not load sample history: {sampleError}</span>}
         </div>
       )}
 

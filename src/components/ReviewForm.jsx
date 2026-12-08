@@ -29,13 +29,24 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
   const key = (s, c) => `${s.output_quality}${s.attendance}${s.teamwork}|${c.trim()}`;
   const complete = DIMENSIONS.every((d) => scores[d.key] > 0) && comment.trim().length >= 10;
   const stale = coach && checkedText !== key(scores, comment);
-  const prior = history.filter((r) => r.period < period).slice(-3);
+  const prior = history
+    .filter((r) => r.period < period)
+    .sort((a, b) => a.period.localeCompare(b.period))
+    .slice(-3);
 
   async function runCoach() {
     setBusy('coach'); setMsg(null);
-    const res = await coachReview({ employee, scores, comment, history: prior });
-    setCoach(res); setCheckedText(key(scores, comment)); setBusy('');
-    return res;
+    try {
+      const res = await coachReview({ employee, scores, comment, history: prior });
+      setCoach(res);
+      setCheckedText(key(scores, comment));
+      return res;
+    } catch (err) {
+      setMsg({ type: 'error', text: `AI check failed: ${err instanceof Error ? err.message : String(err)}` });
+      return null;
+    } finally {
+      setBusy('');
+    }
   }
 
   async function submit(e, force = false) {
@@ -43,6 +54,7 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
     if (!complete) { setMsg({ type: 'error', text: 'Score all three dimensions and write a comment of at least a sentence.' }); return; }
     let check = coach;
     if (!check || stale) check = await runCoach();
+    if (!check) return;
     if (check.alignment === 'mismatch' && !force) {
       setMsg({ type: 'warn', text: 'The AI coach thinks the comment and scores disagree. Review the flags below, then submit anyway or adjust.' });
       return;
@@ -53,14 +65,21 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
         employee_id: employee.id, employee_name: employee.name,
         manager_id: manager.id, manager_name: manager.name,
         period, ...scores, comment: comment.trim(),
-        ai_check: { alignment: check.alignment, mismatches: check.mismatches, specificity: check.specificity, provider: check.provider, overridden: check.alignment === 'mismatch' },
+        ai_check: { alignment: check.alignment, mismatches: check.mismatches, specificity: check.specificity, provider: check.provider, overridden: check.alignment === 'mismatch' && force },
       });
       setMsg({ type: 'ok', text: `Saved ${employee.name}'s ${periodLabel(period)} review.` });
-      onSaved(saved);
+      if (onSaved) {
+        try {
+          await onSaved(saved);
+        } catch (err) {
+          setMsg({ type: 'error', text: `Saved review, but refresh failed: ${err instanceof Error ? err.message : String(err)}` });
+        }
+      }
     } catch (err) {
-      setMsg({ type: 'error', text: `Could not save: ${err.message}` });
+      setMsg({ type: 'error', text: `Could not save: ${err instanceof Error ? err.message : String(err)}` });
+    } finally {
+      setBusy('');
     }
-    setBusy('');
   }
 
   return (
@@ -82,7 +101,7 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
           <div className="scale-row">
             {[1, 2, 3, 4, 5].map((n) => (
               <label key={n} className={`seg s${n} ${scores[d.key] === n ? 'on' : ''}`}>
-                <input type="radio" name={d.key} value={n} checked={scores[d.key] === n} onChange={() => setScores({ ...scores, [d.key]: n })} />
+                <input type="radio" name={d.key} value={n} checked={scores[d.key] === n} onChange={() => { setScores({ ...scores, [d.key]: n }); setMsg(null); }} />
                 <b>{n}</b><span>{SCALE[n]}</span>
               </label>
             ))}
@@ -91,7 +110,8 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
       ))}
 
       <label htmlFor="comment" className="lbl">Comment</label>
-      <textarea id="comment" rows={5} value={comment} onChange={(e) => setComment(e.target.value)}
+      <textarea id="comment" rows={5} value={comment}
+        onChange={(e) => { setComment(e.target.value); setMsg(null); }}
         placeholder="What did they deliver, how did they work with others, and what should they do next month?" />
 
       <div className="form-actions">
@@ -123,7 +143,7 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
             <div className="rewrite">
               <h4>Suggested rewrite</h4>
               <p>{coach.rewrite}</p>
-              <button type="button" className="btn small" onClick={() => setComment(coach.rewrite)}>Use this text</button>
+              <button type="button" className="btn small" onClick={() => { setComment(coach.rewrite); setMsg(null); }}>Use this text</button>
               <span className="hint"> Replace any [placeholder] with a real example before submitting.</span>
             </div>
           )}
