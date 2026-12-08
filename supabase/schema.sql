@@ -124,6 +124,11 @@ set team_id = e.team_id
 from public.employees e
 where r.employee_id = e.id and r.team_id is null;
 
+-- Validate legacy rows after the backfill so the database enforces these rules for all records.
+alter table public.reviews validate constraint reviews_employee_id_fkey;
+alter table public.reviews validate constraint reviews_team_id_fkey;
+alter table public.reviews validate constraint reviews_comment_length_check;
+
 create index if not exists reviews_employee_idx on public.reviews (employee_id, period);
 create index if not exists reviews_team_period_idx on public.reviews (team_id, period);
 
