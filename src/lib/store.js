@@ -2,11 +2,11 @@ import { createClient } from '@supabase/supabase-js';
 import { buildSeed } from './seed.js';
 import { overallScore, validateReviewPayload } from './reviewMetrics.js';
 
-const URL = import.meta.env.VITE_SUPABASE_URL;
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-export const supabase = URL && KEY ? createClient(URL, KEY) : null;
-export const supabaseUrl = URL || null;
+export const supabase = SUPABASE_URL && KEY ? createClient(SUPABASE_URL, KEY) : null;
+export const supabaseUrl = SUPABASE_URL || null;
 
 function requireSupabase() {
   if (!supabase) throw new Error('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
