@@ -1,64 +1,88 @@
-// Data layer. Uses Supabase when configured; otherwise falls back to a browser-local demo store
-// so the hosted page still works before a database is connected.
 import { createClient } from '@supabase/supabase-js';
 import { buildSeed } from './seed.js';
+import { overallScore, validateReviewPayload } from './reviewMetrics.js';
 
 const URL = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-export const supabase = URL && KEY ? createClient(URL, KEY, { auth: { persistSession: false } }) : null;
-export const backend = supabase ? 'supabase' : 'local';
+export const supabase = URL && KEY ? createClient(URL, KEY) : null;
 export const supabaseUrl = URL || null;
 
-const LS_KEY = 'crystal.reviews.v1';
-const withOverall = (r) => ({
-  ...r,
-  overall: Math.round(((r.output_quality + r.attendance + r.teamwork) / 3) * 100) / 100,
-});
-
-function localRead() {
-  try {
-    const raw = localStorage.getItem(LS_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch { /* storage unavailable */ }
-  const seeded = buildSeed().map((r, i) => ({ id: `local-${i}`, updated_at: r.created_at, ...r }));
-  localWrite(seeded);
-  return seeded;
+function requireSupabase() {
+  if (!supabase) throw new Error('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
+  return supabase;
 }
-function localWrite(rows) {
-  try { localStorage.setItem(LS_KEY, JSON.stringify(rows)); } catch { /* ignore */ }
+
+function raiseIfError(error) {
+  if (error) throw new Error(error.message || 'Supabase request failed.');
+}
+
+export async function signIn(email, password) {
+  const client = requireSupabase();
+  const { error } = await client.auth.signInWithPassword({ email: email.trim(), password });
+  raiseIfError(error);
+}
+
+export async function signOut() {
+  const client = requireSupabase();
+  const { error } = await client.auth.signOut();
+  raiseIfError(error);
+}
+
+export async function getProfile(authUser) {
+  const client = requireSupabase();
+  const { data: profile, error } = await client
+    .from('profiles')
+    .select('user_id, role, team_id, employee_id, display_name')
+    .eq('user_id', authUser.id)
+    .single();
+  raiseIfError(error);
+  if (!['manager', 'employee'].includes(profile.role) || !profile.team_id) {
+    throw new Error('Your account does not have a valid team role. Contact an administrator.');
+  }
+
+  if (profile.role === 'employee') {
+    const { data: employee, error: employeeError } = await client
+      .from('employees')
+      .select('id, name, title')
+      .eq('id', profile.employee_id)
+      .single();
+    raiseIfError(employeeError);
+    return { id: authUser.id, name: employee.name, title: employee.title, role: 'employee', employeeId: employee.id, teamId: profile.team_id };
+  }
+  return { id: authUser.id, name: profile.display_name, title: 'Manager', role: 'manager', teamId: profile.team_id };
+}
+
+export async function listEmployees() {
+  const client = requireSupabase();
+  const { data, error } = await client.from('employees').select('id, name, title').order('name');
+  raiseIfError(error);
+  return data || [];
 }
 
 export async function listReviews() {
-  if (!supabase) return localRead().map(withOverall);
-  const { data, error } = await supabase.from('reviews').select('*').order('period', { ascending: true });
-  if (error) throw new Error(error.message);
-  return data;
+  const client = requireSupabase();
+  const { data, error } = await client.from('reviews').select('*').order('period', { ascending: true });
+  raiseIfError(error);
+  return (data || []).map((review) => ({ ...review, overall: Number(review.overall ?? overallScore(review)) }));
 }
 
-// One review per employee per month: submitting again for the same month updates it.
 export async function saveReview(review) {
+  validateReviewPayload(review);
   const now = new Date().toISOString();
-  if (!supabase) {
-    const rows = localRead();
-    const i = rows.findIndex((r) => r.employee_id === review.employee_id && r.period === review.period);
-    if (i >= 0) rows[i] = { ...rows[i], ...review, updated_at: now };
-    else rows.push({ id: `local-${Date.now()}`, created_at: now, updated_at: now, ...review });
-    localWrite(rows);
-    return withOverall(rows[i >= 0 ? i : rows.length - 1]);
-  }
-  const { data, error } = await supabase
+  const client = requireSupabase();
+  const { data, error } = await client
     .from('reviews')
     .upsert({ ...review, updated_at: now }, { onConflict: 'employee_id,period' })
     .select()
     .single();
-  if (error) throw new Error(error.message);
-  return data;
+  raiseIfError(error);
+  return { ...data, overall: Number(data.overall ?? overallScore(data)) };
 }
 
-export async function loadSampleHistory() {
-  const rows = buildSeed();
-  if (!supabase) { localWrite(rows.map((r, i) => ({ id: `local-${i}`, updated_at: r.created_at, ...r }))); return; }
-  const { error } = await supabase.from('reviews').upsert(rows, { onConflict: 'employee_id,period', ignoreDuplicates: true });
-  if (error) throw new Error(error.message);
+export async function loadSampleHistory(manager, employees) {
+  const client = requireSupabase();
+  const rows = buildSeed(employees, manager).map((row) => ({ ...row, updated_at: row.created_at }));
+  const { error } = await client.from('reviews').upsert(rows, { onConflict: 'employee_id,period', ignoreDuplicates: true });
+  raiseIfError(error);
 }

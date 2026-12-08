@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { listReviews } from '../lib/store.js';
+import { errorMessage } from '../lib/errors.js';
 import { TrendCard, Overall, DIMENSIONS } from './Bits.jsx';
 import TrendChart from './TrendChart.jsx';
 import Timeline from './Timeline.jsx';
@@ -8,7 +9,7 @@ import useTrend from './useTrend.js';
 export default function EmployeeDashboard({ employee }) {
   const [all, setAll] = useState(null);
   const [error, setError] = useState('');
-  useEffect(() => { listReviews().then(setAll).catch((e) => setError(e.message)); }, []);
+  useEffect(() => { listReviews().then(setAll).catch((e) => setError(errorMessage(e))); }, []);
   const mine = useMemo(() => (all || []).filter((r) => r.employee_id === employee.id).sort((a, b) => a.period.localeCompare(b.period)), [all, employee.id]);
   const [trend, rerun] = useTrend(employee, mine, mine.length >= 2);
 

@@ -1,6 +1,5 @@
 // Deterministic sample history so trends, summaries and the HR assistant have data to work with.
 // Covers the three months before the current one, plus about half the team in the current month.
-import { EMPLOYEES, MANAGERS } from './users.js';
 import { currentPeriod, shiftPeriod } from './dates.js';
 
 // Per-employee story: starting level per dimension and a monthly drift.
@@ -56,13 +55,13 @@ const PHRASES = {
 const PROJECTS = ['the billing revamp', 'the mobile onboarding flow', 'the Q4 reporting pipeline',
   'the support-ticket triage tool', 'the design-system migration', 'the search relevance work'];
 
-export function buildSeed(now = new Date()) {
+export function buildSeed(employees, manager, now = new Date()) {
   const cur = currentPeriod(now);
   const periods = [shiftPeriod(cur, -3), shiftPeriod(cur, -2), shiftPeriod(cur, -1)];
-  const mgr = MANAGERS[0];
   const rows = [];
-  EMPLOYEES.forEach((emp, idx) => {
+  employees.forEach((emp, idx) => {
     const p = PROFILES[emp.id];
+    if (!p) return;
     const months = idx % 2 === 0 ? [...periods, cur] : periods; // even-indexed people already reviewed this month
     months.forEach((period, step) => {
       const [q, a, t] = p.base.map((b, i) => clamp(b + p.drift[i] * step));
@@ -72,7 +71,7 @@ export function buildSeed(now = new Date()) {
       const created = new Date(y, m - 1, Math.min(26, 20 + (idx % 6)), 10, 0, 0);
       rows.push({
         employee_id: emp.id, employee_name: emp.name,
-        manager_id: mgr.id, manager_name: mgr.name,
+        manager_id: manager.id, manager_name: manager.name, team_id: manager.teamId,
         period, output_quality: q, attendance: a, teamwork: t, comment,
         ai_check: null,
         created_at: (created > now ? now : created).toISOString(),

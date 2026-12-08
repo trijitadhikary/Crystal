@@ -2,19 +2,53 @@ import { useEffect, useState } from 'react';
 import Login from './components/Login.jsx';
 import ManagerDashboard from './components/ManagerDashboard.jsx';
 import EmployeeDashboard from './components/EmployeeDashboard.jsx';
-import { findUser } from './lib/users.js';
-import { backend } from './lib/store.js';
-
-const SESSION_KEY = 'crystal.session';
+import { errorMessage } from './lib/errors.js';
+import { getProfile, signOut, supabase } from './lib/store.js';
 
 export default function App() {
-  const [user, setUser] = useState(() => {
-    try { return findUser(sessionStorage.getItem(SESSION_KEY)) || null; } catch { return null; }
-  });
+  const [auth, setAuth] = useState({ loading: true, user: null, error: '' });
 
   useEffect(() => {
-    try { user ? sessionStorage.setItem(SESSION_KEY, user.username) : sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
-  }, [user]);
+    if (!supabase) {
+      setAuth({ loading: false, user: null, error: 'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.' });
+      return undefined;
+    }
+
+    let active = true;
+    let requestId = 0;
+    const resolveSession = (session) => {
+      const currentRequest = ++requestId;
+      if (!session) {
+        setAuth({ loading: false, user: null, error: '' });
+        return;
+      }
+      setAuth({ loading: true, user: null, error: '' });
+      queueMicrotask(async () => {
+        try {
+          const user = await getProfile(session.user);
+          if (active && currentRequest === requestId) setAuth({ loading: false, user, error: '' });
+        } catch (error) {
+          if (active && currentRequest === requestId) setAuth({ loading: false, user: null, error: errorMessage(error) });
+        }
+      });
+    };
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event !== 'TOKEN_REFRESHED') resolveSession(session);
+    });
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  async function handleSignOut() {
+    try {
+      await signOut();
+    } catch (error) {
+      setAuth((state) => ({ ...state, error: errorMessage(error) }));
+    }
+  }
 
   return (
     <div className="app">
@@ -23,20 +57,24 @@ export default function App() {
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2 4 9l8 13 8-13z" fill="currentColor" opacity=".9"/><path d="M4 9h16M12 2 9 9l3 13 3-13z" fill="none" stroke="var(--bg)" strokeWidth="1.2"/></svg>
           <span>Crystal <b>Check-ins</b></span>
         </div>
-        {user && (
+        {auth.user && (
           <div className="who">
-            <span className="who-name">{user.name}<small>{user.role === 'manager' ? 'Manager' : user.title}</small></span>
-            <button className="btn ghost" onClick={() => setUser(null)}>Sign out</button>
+            <span className="who-name">{auth.user.name}<small>{auth.user.role === 'manager' ? 'Manager' : auth.user.title}</small></span>
+            <button className="btn ghost" onClick={handleSignOut}>Sign out</button>
           </div>
         )}
       </header>
-      {backend === 'local' && (
-        <div className="notice">Demo mode: Supabase isn't connected yet, so reviews are saved only in this browser.</div>
+      {auth.error && (
+        <div className="page error" role="alert">
+          {auth.error}
+          {!auth.user && supabase && <button className="btn small" onClick={handleSignOut}>Sign out</button>}
+        </div>
       )}
       <main>
-        {!user && <Login onLogin={setUser} />}
-        {user?.role === 'manager' && <ManagerDashboard manager={user} />}
-        {user?.role === 'employee' && <EmployeeDashboard employee={user} />}
+        {auth.loading && <p className="loading page">Checking your session…</p>}
+        {!auth.loading && !auth.user && supabase && <Login />}
+        {auth.user?.role === 'manager' && <ManagerDashboard manager={auth.user} />}
+        {auth.user?.role === 'employee' && <EmployeeDashboard employee={auth.user} />}
       </main>
     </div>
   );

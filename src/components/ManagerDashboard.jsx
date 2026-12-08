@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { listReviews, loadSampleHistory, backend } from '../lib/store.js';
-import { EMPLOYEES } from '../lib/users.js';
-import { teamFacts } from '../lib/ai.js';
+import { listEmployees, listReviews, loadSampleHistory } from '../lib/store.js';
+import { aggregateTeamReviews } from '../lib/reviewMetrics.js';
 import { currentPeriod, shiftPeriod, periodLabel } from '../lib/dates.js';
+import { errorMessage } from '../lib/errors.js';
 import { Overall, Delta, TrendCard } from './Bits.jsx';
 import ReviewForm from './ReviewForm.jsx';
 import TrendChart from './TrendChart.jsx';
@@ -12,6 +12,7 @@ import useTrend from './useTrend.js';
 
 export default function ManagerDashboard({ manager }) {
   const [reviews, setReviews] = useState(null);
+  const [employees, setEmployees] = useState(null);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('team');
   const [selected, setSelected] = useState(null);
@@ -23,53 +24,53 @@ export default function ManagerDashboard({ manager }) {
   const load = useCallback(async () => {
     setError('');
     try {
-      const data = await listReviews();
+      const [data, roster] = await Promise.all([listReviews(), listEmployees()]);
       setReviews(data);
+      setEmployees(roster);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
+      throw e;
     }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load().catch(() => {}); }, [load]);
 
   async function loadSamples() {
     setLoadingSample(true);
     setSampleError('');
     try {
-      await loadSampleHistory();
+      await loadSampleHistory(manager, employees);
       await load();
     } catch (e) {
-      setSampleError(e instanceof Error ? e.message : String(e));
+      setSampleError(errorMessage(e));
     } finally {
       setLoadingSample(false);
     }
   }
 
-  const facts = useMemo(() => (reviews ? teamFacts(reviews) : null), [reviews]);
+  const facts = useMemo(() => (reviews && employees ? aggregateTeamReviews(reviews, employees, currentPeriod()) : null), [reviews, employees]);
   const cur = currentPeriod();
 
   if (error) return <p className="error page">Could not load reviews: {error}</p>;
-  if (!reviews) return <p className="loading page">Loading team…</p>;
+  if (!reviews || !employees || !facts) return <p className="loading page">Loading team…</p>;
 
-  const avgFor = (p) => {
-    const rs = reviews.filter((r) => r.period === p);
-    return rs.length ? rs.reduce((s, r) => s + Number(r.overall), 0) / rs.length : null;
-  };
-  const avgNow = avgFor(cur), avgPrev = avgFor(shiftPeriod(cur, -1));
+  const avgNow = facts.average;
+  const previousFacts = aggregateTeamReviews(reviews, employees, shiftPeriod(cur, -1));
+  const avgPrev = previousFacts.average;
   const flagged = reviews.filter((r) => r.period === cur && r.ai_check?.overridden).length;
-  const declining = facts.byEmp.filter((x) => x.change != null && x.change <= -0.5);
-  const reviewedIds = new Set(reviews.filter((r) => r.period === cur).map((r) => r.employee_id));
+  const declining = facts.byEmployee.filter((x) => x.change != null && x.change <= -0.5);
+  const reviewedIds = facts.reviewedIds;
 
-  const list = facts.byEmp
-    .filter(({ e }) => e.name.toLowerCase().includes(q.toLowerCase()) || e.title.toLowerCase().includes(q.toLowerCase()))
-    .filter(({ e, change }) => filter === 'all' || (filter === 'pending' ? !reviewedIds.has(e.id) : change != null && change <= -0.5));
+  const list = facts.byEmployee
+    .filter(({ employee }) => employee.name.toLowerCase().includes(q.toLowerCase()) || employee.title.toLowerCase().includes(q.toLowerCase()))
+    .filter(({ employee, change }) => filter === 'all' || (filter === 'pending' ? !reviewedIds.has(employee.id) : change != null && change <= -0.5));
 
-  const sel = selected && EMPLOYEES.find((e) => e.id === selected);
+  const sel = selected && employees.find((e) => e.id === selected);
 
   return (
     <div className="page">
       <div className="page-head row">
         <div>
-          <h1>{facts.reviewed} of {EMPLOYEES.length} reviewed for {periodLabel(cur)}</h1>
+          <h1>{facts.reviewedCount} of {employees.length} reviewed for {periodLabel(cur)}</h1>
           <p className="sub">Score each person 1–5 on three dimensions. The AI coach checks every comment against its scores before it is saved.</p>
         </div>
         <nav className="tabs" aria-label="Manager views">
@@ -78,11 +79,11 @@ export default function ManagerDashboard({ manager }) {
         </nav>
       </div>
 
-      <div className="progress" aria-hidden="true"><i style={{ width: `${(facts.reviewed / EMPLOYEES.length) * 100}%` }} /></div>
+      <div className="progress" aria-hidden="true"><i style={{ width: `${employees.length ? (facts.reviewedCount / employees.length) * 100 : 0}%` }} /></div>
 
       <div className="stats">
         <button className="stat link" onClick={() => { setTab('team'); setFilter('pending'); }}><span>Still to review</span><b>{facts.notReviewed.length}</b></button>
-        <div className="stat"><span>Team average this month</span><b>{avgNow ? avgNow.toFixed(2) : '—'}</b>{avgNow && avgPrev && <Delta value={avgNow - avgPrev} />}</div>
+        <div className="stat"><span>Team average this month</span><b>{avgNow != null ? avgNow.toFixed(2) : '—'}</b>{avgNow != null && avgPrev != null && <Delta value={avgNow - avgPrev} />}</div>
         <button className="stat link" onClick={() => { setTab('team'); setFilter('declining'); }}><span>Dropped ≥0.5 since last review</span><b>{declining.length}</b></button>
         <div className="stat"><span>Submitted despite AI mismatch flag</span><b>{flagged}</b></div>
       </div>
@@ -96,7 +97,7 @@ export default function ManagerDashboard({ manager }) {
         </div>
       )}
 
-      {tab === 'ask' && <HRAssistant reviews={reviews} />}
+      {tab === 'ask' && <HRAssistant reviews={reviews} employees={employees} />}
 
       {tab === 'team' && (
         <div className="mgr">
@@ -108,15 +109,15 @@ export default function ManagerDashboard({ manager }) {
               ))}
             </div>
             <ul>
-              {list.map(({ e, last, change }) => (
-                <li key={e.id}>
-                  <button className={`person ${selected === e.id ? 'on' : ''}`} onClick={() => setSelected(e.id)}>
-                    <span className="pname">{e.name}<small>{e.title}</small></span>
+              {list.map(({ employee, last, change }) => (
+                <li key={employee.id}>
+                  <button className={`person ${selected === employee.id ? 'on' : ''}`} onClick={() => setSelected(employee.id)}>
+                    <span className="pname">{employee.name}<small>{employee.title}</small></span>
                     <span className="pscore">
                       {last ? <Overall value={last.overall} /> : <span className="none">—</span>}
                       <Delta value={change} />
                     </span>
-                    <span className={`status ${reviewedIds.has(e.id) ? 'done' : 'todo'}`}>{reviewedIds.has(e.id) ? 'Done' : 'To do'}</span>
+                    <span className={`status ${reviewedIds.has(employee.id) ? 'done' : 'todo'}`}>{reviewedIds.has(employee.id) ? 'Done' : 'To do'}</span>
                   </button>
                 </li>
               ))}
@@ -135,7 +136,6 @@ export default function ManagerDashboard({ manager }) {
                 <div className="chips">
                   {facts.notReviewed.map((e) => <button key={e.id} className="chip" onClick={() => setSelected(e.id)}>{e.name}</button>)}
                 </div>
-                {backend === 'local' && <p className="hint">Demo data is generated locally; connect Supabase to share it across devices.</p>}
               </div>
             )}
           </section>

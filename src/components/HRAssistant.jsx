@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { askHR } from '../lib/ai.js';
+import { errorMessage } from '../lib/errors.js';
 import { Provider } from './Bits.jsx';
 
 const SUGGESTIONS = [
@@ -24,7 +25,7 @@ function Answer({ text }) {
   return <div className="answer">{blocks}</div>;
 }
 
-export default function HRAssistant({ reviews }) {
+export default function HRAssistant({ reviews, employees }) {
   const [q, setQ] = useState('');
   const [thread, setThread] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -34,9 +35,14 @@ export default function HRAssistant({ reviews }) {
     if (!text || busy) return;
     setQ(''); setBusy(true);
     setThread((t) => [{ q: text, a: null }, ...t]);
-    const res = await askHR(text, reviews);
-    setThread((t) => [{ q: text, a: res }, ...t.slice(1)]);
-    setBusy(false);
+    try {
+      const res = await askHR(text, reviews, employees);
+      setThread((t) => [{ q: text, a: res }, ...t.slice(1)]);
+    } catch (error) {
+      setThread((t) => [{ q: text, a: { text: `Could not answer: ${errorMessage(error)}`, provider: 'error' } }, ...t.slice(1)]);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

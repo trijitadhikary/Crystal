@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { DIMENSIONS, SCALE, Provider } from './Bits.jsx';
-import { coachReview } from '../lib/ai.js';
+import { coachReview, refineFeedback } from '../lib/ai.js';
 import { saveReview } from '../lib/store.js';
 import { currentPeriod, shiftPeriod, periodLabel } from '../lib/dates.js';
+import { errorMessage } from '../lib/errors.js';
 
 const blank = { output_quality: 0, attendance: 0, teamwork: 0 };
 
@@ -13,6 +14,7 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
   const [scores, setScores] = useState(blank);
   const [comment, setComment] = useState('');
   const [coach, setCoach] = useState(null);       // last AI check result
+  const [refinement, setRefinement] = useState(null);
   const [checkedText, setCheckedText] = useState(''); // what the last check was run on
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState(null);
@@ -22,6 +24,7 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
     setScores(existing ? { output_quality: existing.output_quality, attendance: existing.attendance, teamwork: existing.teamwork } : blank);
     setComment(existing ? existing.comment : '');
     setCoach(existing?.ai_check || null);
+    setRefinement(null);
     setCheckedText(existing?.ai_check ? key(existing, existing.comment) : '');
   }, [employee.id, period, existing?.id]); // eslint-disable-line
   useEffect(() => setMsg(null), [employee.id, period]);
@@ -42,8 +45,21 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
       setCheckedText(key(scores, comment));
       return res;
     } catch (err) {
-      setMsg({ type: 'error', text: `AI check failed: ${err instanceof Error ? err.message : String(err)}` });
+      setMsg({ type: 'error', text: `AI check failed: ${errorMessage(err)}` });
       return null;
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function runRefinement() {
+    setBusy('refine');
+    setMsg(null);
+    setRefinement(null);
+    try {
+      setRefinement(await refineFeedback({ employee, scores, comment: comment.trim() }));
+    } catch (err) {
+      setMsg({ type: 'error', text: `Feedback refinement failed: ${errorMessage(err)}` });
     } finally {
       setBusy('');
     }
@@ -63,7 +79,7 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
     try {
       const saved = await saveReview({
         employee_id: employee.id, employee_name: employee.name,
-        manager_id: manager.id, manager_name: manager.name,
+        manager_id: manager.id, manager_name: manager.name, team_id: manager.teamId,
         period, ...scores, comment: comment.trim(),
         ai_check: { alignment: check.alignment, mismatches: check.mismatches, specificity: check.specificity, provider: check.provider, overridden: check.alignment === 'mismatch' && force },
       });
@@ -72,11 +88,11 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
         try {
           await onSaved(saved);
         } catch (err) {
-          setMsg({ type: 'error', text: `Saved review, but refresh failed: ${err instanceof Error ? err.message : String(err)}` });
+          setMsg({ type: 'error', text: `Saved review, but refresh failed: ${errorMessage(err)}` });
         }
       }
     } catch (err) {
-      setMsg({ type: 'error', text: `Could not save: ${err instanceof Error ? err.message : String(err)}` });
+      setMsg({ type: 'error', text: `Could not save: ${errorMessage(err)}` });
     } finally {
       setBusy('');
     }
@@ -101,7 +117,7 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
           <div className="scale-row">
             {[1, 2, 3, 4, 5].map((n) => (
               <label key={n} className={`seg s${n} ${scores[d.key] === n ? 'on' : ''}`}>
-                <input type="radio" name={d.key} value={n} checked={scores[d.key] === n} onChange={() => { setScores({ ...scores, [d.key]: n }); setMsg(null); }} />
+                <input type="radio" name={d.key} value={n} checked={scores[d.key] === n} onChange={() => { setScores({ ...scores, [d.key]: n }); setRefinement(null); setMsg(null); }} />
                 <b>{n}</b><span>{SCALE[n]}</span>
               </label>
             ))}
@@ -111,10 +127,13 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
 
       <label htmlFor="comment" className="lbl">Comment</label>
       <textarea id="comment" rows={5} value={comment}
-        onChange={(e) => { setComment(e.target.value); setMsg(null); }}
+        onChange={(e) => { setComment(e.target.value); setRefinement(null); setMsg(null); }}
         placeholder="What did they deliver, how did they work with others, and what should they do next month?" />
 
       <div className="form-actions">
+        <button type="button" className="btn" onClick={runRefinement} disabled={!complete || !!busy}>
+          {busy === 'refine' ? 'Refining…' : 'Refine feedback'}
+        </button>
         <button type="button" className="btn" onClick={runCoach} disabled={!complete || !!busy}>
           {busy === 'coach' ? 'Checking…' : 'Check with AI coach'}
         </button>
@@ -122,9 +141,24 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
       </div>
 
       {msg && (
-        <div className={`msg ${msg.type}`} role="status">
+        <div className={`msg ${msg.type}`} role={msg.type === 'error' ? 'alert' : 'status'}>
           {msg.text}
           {msg.type === 'warn' && <button type="button" className="btn small" onClick={(e) => submit(e, true)}>Submit anyway</button>}
+        </div>
+      )}
+
+      {refinement && (
+        <div className="rewrite">
+          <h4>Polished draft</h4>
+          <p>{refinement.rewrite}</p>
+          <button type="button" className="btn small" onClick={() => {
+            setComment(refinement.rewrite);
+            setCoach(null);
+            setCheckedText('');
+            setRefinement(null);
+            setMsg(null);
+          }}>Use polished text</button>
+          <Provider name={refinement.provider} />
         </div>
       )}
 
