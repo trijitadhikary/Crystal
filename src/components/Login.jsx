@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { errorMessage } from '../lib/errors.js';
 import { requestPasswordReset, resetPassword, signIn, supabase } from '../lib/store.js';
+import { DEMO_ACCOUNTS } from '../lib/demoAccounts.js';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -52,6 +53,22 @@ export default function Login() {
     }
   }
 
+  // Fills in a demo account and signs in with it.
+  async function signInAsDemo(account) {
+    setEmail(account.email);
+    setPassword(account.password);
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      await signIn(account.email, account.password);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const title = mode === 'signin' ? 'Sign in' : mode === 'request' ? 'Reset your password' : 'Choose a new password';
 
   return (
@@ -89,6 +106,25 @@ export default function Login() {
         {mode !== 'signin' && mode !== 'update' && <button className="btn ghost" type="button" onClick={() => { setMode('signin'); setError(''); setNotice(''); }}>Back to sign in</button>}
         {mode === 'update' && <button className="btn ghost" type="button" onClick={() => { setMode('signin'); setError(''); setNotice(''); }}>Back to sign in</button>}
         {mode === 'signin' && <p className="hint">Accounts are provisioned by your administrator. Contact them if you need access.</p>}
+        {mode === 'signin' && DEMO_ACCOUNTS.length > 0 && (
+          <div className="demo" aria-labelledby="demo-title">
+            <h3 id="demo-title">Demo accounts</h3>
+            <p className="hint">For evaluating this prototype. All data is fictional.</p>
+            <ul>
+              {DEMO_ACCOUNTS.map((account) => (
+                <li key={account.email}>
+                  <div className="demo-who">
+                    <span className="demo-name"><b>{account.role}</b> · {account.name}</span>
+                    <span><code>{account.email}</code> · password <code>{account.password}</code></span>
+                  </div>
+                  <button type="button" className="btn small" disabled={busy} onClick={() => signInAsDemo(account)}>
+                    Sign in as {account.name.split(' ')[0]}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </form>
     </section>
   );

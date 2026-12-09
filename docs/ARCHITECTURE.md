@@ -30,7 +30,8 @@ Browser: React app on GitHub Pages (static files + public key)
 | File | Role |
 |---|---|
 | `src/App.jsx` | Restores the Supabase session, loads the signed-in user's profile, and shows the manager or employee screen. |
-| `src/components/Login.jsx` | Email/password sign-in, "Forgot password?" and setting a new password from a reset link. |
+| `src/components/Login.jsx` | Email/password sign-in, "Forgot password?", setting a new password from a reset link, and the demo-accounts box. |
+| `src/lib/demoAccounts.js` | The two shared demo logins shown on the sign-in page. Empty the list to hide the box. |
 | `src/lib/store.js` | Everything that talks to Supabase: sign-in/out, password reset, profile, roster and review queries, saving reviews, loading sample data. |
 | `src/lib/reviewMetrics.js` | Pure functions: overall score, review validation, team aggregates for a month, and the rule-based trend. |
 | `src/lib/ai.js` | The four AI features (coach, refine, trend, HR assistant), their prompts and their fallbacks. |
@@ -56,7 +57,7 @@ Browser: React app on GitHub Pages (static files + public key)
 
 **Files:** `src/components/Login.jsx`, `src/App.jsx`, `src/lib/store.js`
 
-1. **Sign in.** The login form calls `signIn(email, password)`, which runs Supabase's `auth.signInWithPassword`. Supabase keeps the session in the browser, so a refresh keeps you signed in.
+1. **Sign in.** The login form calls `signIn(email, password)`; the demo-account buttons fill in a login from `demoAccounts.js` and call the same function, which runs Supabase's `auth.signInWithPassword`. Supabase keeps the session in the browser, so a refresh keeps you signed in.
 2. **Find out who you are.** `App.jsx` listens for `onAuthStateChange`. When a session appears, `getProfile()` reads that user's row in `profiles`:
    - **Manager:** `role = 'manager'` plus a `team_id`. The user becomes `{ role: 'manager', name, teamId }`.
    - **Employee:** `role = 'employee'`, a `team_id` and an `employee_id`. The app also loads that roster row from `employees` to get the name and job title.
