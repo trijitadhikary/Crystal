@@ -8,6 +8,7 @@ A small internal tool for monthly performance check-ins for a team of about 20 p
 **Stack:** React 18 + Vite, Supabase (Auth, Postgres with Row Level Security, an Edge Function), a free LLM API (Groq), hosted on GitHub Pages.
 
 For a guided tour of how everything fits together, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+For end-user instructions and a technical reference in one document, see [docs/TECHNICAL_DOCS_AND_USER_GUIDE.md](docs/TECHNICAL_DOCS_AND_USER_GUIDE.md).
 
 ## Try it
 
