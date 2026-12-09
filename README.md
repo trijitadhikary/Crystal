@@ -9,6 +9,17 @@ Stack: React 18 + Vite, Supabase (Postgres), a free LLM API, hosted on GitHub Pa
 
 For a guided tour of how everything fits together, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Try it
+
+**Live app:** https://trijitadhikary.github.io/Crystal/
+
+| Role | Email | Password | What you'll see |
+|---|---|---|---|
+| Manager | `alex@crystal-demo.test` | `demo1234` | Team dashboard, the 1–5 review form with the AI coach, AI trend summaries, and the HR assistant |
+| Employee | `priya@crystal-demo.test` | `demo1234` | Priya Shah's own score history, timeline and AI trend summary |
+
+These are shared demo accounts with fictional sample data. Anyone with this README can sign in with them, so don't enter real employee information.
+
 ## Where AI adds value
 
 AI supports review quality, manager writing, employee trends and team questions:
