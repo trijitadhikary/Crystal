@@ -1,11 +1,11 @@
 # Crystal Check-ins
 
-A small internal tool for monthly performance check-ins for a team of 20.
+A small internal tool for monthly performance check-ins for a team of about 20 people.
 
-- **Manager**: scores each person 1–5 on Output Quality, Attendance and Teamwork, writes a comment, and submits one review per person per month.
-- **Employee**: sees their score history as a chart and a timeline of monthly feedback, with a plain-English trend summary.
+- **Manager:** scores each person 1–5 on Output Quality, Attendance and Teamwork, writes a comment, and submits one review per person per month.
+- **Employee:** sees their own score history as a chart and a timeline of monthly feedback, with a plain-English trend summary.
 
-Stack: React 18 + Vite, Supabase (Postgres), a free LLM API, hosted on GitHub Pages.
+**Stack:** React 18 + Vite, Supabase (Auth, Postgres with Row Level Security, an Edge Function), a free LLM API (Groq), hosted on GitHub Pages.
 
 For a guided tour of how everything fits together, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -15,38 +15,39 @@ For a guided tour of how everything fits together, see [docs/ARCHITECTURE.md](do
 
 | Role | Email | Password | What you'll see |
 |---|---|---|---|
-| Manager | `alex@crystal-demo.test` | `demo1234` | Team dashboard, the 1–5 review form with the AI coach, AI trend summaries, and the HR assistant |
+| Manager | `alex@crystal-demo.test` | `demo1234` | Team dashboard, the 1–5 review form with the AI coach and "Refine feedback", AI trend summaries, and the HR assistant |
 | Employee | `priya@crystal-demo.test` | `demo1234` | Priya Shah's own score history, timeline and AI trend summary |
 
 These are shared demo accounts with fictional sample data. Anyone with this README can sign in with them, so don't enter real employee information.
 
 ## Where AI adds value
 
-AI supports review quality, manager writing, employee trends and team questions:
-
 | Feature | Where | Why it matters |
 |---|---|---|
-| **Feedback coach** | Manager → review form (runs automatically on submit) | Flags comments that contradict the scores (e.g. "great month!" with 2/5), extreme scores with no evidence, and vague feedback. Rates specificity and offers a rewrite that keeps the manager's facts, invents nothing (it uses `[placeholder]` instead), and ends with a next step. If a mismatch is overridden, that is stored in `ai_check` and counted on the dashboard. This improves the data at the point of entry. |
-| **Feedback refinement** | Manager → review form | A separate action polishes the manager's actual draft without adding facts. The manager reviews the suggestion and chooses whether to apply it; saving then runs a fresh coach check. |
-| **Trend summary + actions** | Employee dashboard (auto) and manager's employee panel | Turns months of scores and comments into a headline, a trend label, strengths, focus areas and 2–3 concrete actions grounded in what the comments actually said. Results are cached per data version. |
-| **HR assistant** | Manager → "Ask HR assistant" | Plain-English questions over the whole team ("Who hasn't been reviewed this month?", "Whose scores have dropped?"). Exact counts, such as who is not yet reviewed, are computed in code and passed to the model as trusted facts, so the model writes the answer but doesn't do the arithmetic. |
+| **Feedback coach** | Manager → review form; runs automatically on submit | Flags comments that contradict the scores (e.g. "great month!" with 2/5), extreme scores with no evidence, and vague feedback. Rates specificity and offers a rewrite that keeps the manager's facts and invents nothing: missing details become `[placeholder: …]` slots. If the manager overrides a flag, that's stored in `ai_check` and counted on the dashboard. |
+| **Refine feedback** | Manager → review form | A separate button that polishes the manager's own draft for clarity and tone without adding facts. The manager chooses whether to apply it, and the coach checks the new text again before saving. |
+| **Trend summary + actions** | Employee dashboard (automatic) and the manager's employee panel (on request) | Turns months of scores and comments into a headline, a trend label, strengths, focus areas and 2–3 concrete actions grounded in what the comments said. Cached until the data changes. |
+| **HR assistant** | Manager → "Ask HR assistant" | Plain-English questions about the team ("Who hasn't been reviewed this month?", "Whose scores have dropped?"). Exact counts are computed in code and handed to the model as trusted facts, so the model writes the answer but doesn't do the arithmetic. |
 
-The coach, trend summary and HR assistant have deterministic fallbacks when AI is unavailable. Feedback refinement instead reports an error so a manager can keep editing the original draft. The UI identifies which provider answered.
+Every AI answer is checked before it's shown. If the AI is unavailable or returns something malformed, the coach, trend summary and HR assistant fall back to rule-based answers, and the screen says so. Refine feedback shows an error instead, so the manager keeps their original draft. Each answer shows which provider produced it.
 
-### AI provider chain
-1. Authenticated Supabase Edge Function `ai` (`supabase/functions/ai`), which holds any **Groq** or **Gemini** free-tier key server-side and falls back to **Pollinations**. No review content or provider key is sent directly from the browser.
-2. If the function isn't deployed, coach/trend/HR features use their deterministic fallbacks; feedback refinement reports an error.
+### How AI requests travel
+1. The app sends every AI request, with the user's sign-in token, to the Supabase Edge Function `ai` (`supabase/functions/ai`). The browser never calls an AI provider directly.
+2. The function tries **Groq** first (key stored as a Supabase secret), then **Gemini** if a key is set, then **Pollinations**, a free keyless model that's heavily rate-limited.
 
-AI prompts contain review text and scores and are sent to the configured AI provider. Confirm the provider's data-handling terms and your organization's policy before using real employee information.
+Review comments and scores are sent to the AI provider. Check its data-handling terms and your organization's policy before using real employee information.
 
 ## Setup
 
 ### 1. Supabase
 1. Create a free project at supabase.com.
-2. SQL editor → run `supabase/schema.sql`. It creates the team, employee roster, profiles and reviews tables, migrates existing review rows to the seeded team where possible, and replaces prototype policies with role/team-scoped RLS.
-   `supabase/ai_evaluation_schema.sql` is a separate reference schema for agent versions, evaluation datasets and runs, observations, metrics, and MLflow metadata; it is not used by the check-in UI.
-3. In Authentication → Users, invite or create accounts for the manager and each employee. Disable public sign-ups; accounts must be provisioned by an administrator.
-4. Add each account to `public.profiles` using its Auth email. Example manager:
+2. In the **SQL Editor**, run `supabase/schema.sql`. It creates the `teams`, `employees`, `profiles` and `reviews` tables, seeds one team (`engineering`) with a 20-person roster, and adds the Row Level Security rules.
+   `supabase/ai_evaluation_schema.sql` is a separate reference schema for evaluating AI agents; the app doesn't use it.
+3. Turn off public sign-ups: **Authentication → Sign In / Providers →** switch off "Allow new users to sign up". Only accounts you create should be able to sign in.
+4. Create each login in **Authentication → Users → Add user → Create new user**, with **Auto Confirm User** ticked.
+5. Give each login a role in the SQL Editor.
+
+   Manager:
    ```sql
    insert into public.profiles (user_id, role, team_id, display_name)
    select id, 'manager', 'engineering', 'Alex Morgan'
@@ -55,7 +56,7 @@ AI prompts contain review text and scores and are sent to the configured AI prov
    set role = excluded.role, team_id = excluded.team_id,
        employee_id = null, display_name = excluded.display_name;
    ```
-   Example employee (repeat with each real email and employee ID):
+   Employee (change the email and the roster ID; `e01` is Priya Shah, `e02` Marcus Lee, and so on to `e20`):
    ```sql
    insert into public.profiles (user_id, role, team_id, employee_id, display_name)
    select u.id, 'employee', e.team_id, e.id, e.name
@@ -66,39 +67,54 @@ AI prompts contain review text and scores and are sent to the configured AI prov
    set role = excluded.role, team_id = excluded.team_id,
        employee_id = excluded.employee_id, display_name = excluded.display_name;
    ```
-   The employee profile's `team_id` is checked against the employee roster. Never allow users to choose their own role or team.
-5. Optional: deploy the AI proxy and set a free provider key.
+   The database refuses an employee profile whose team doesn't match that person's team in the roster. Employees who never need to sign in don't need a login: being in the roster is enough for the manager to review them.
+6. Deploy the AI function and set a free provider key:
    ```bash
    supabase functions deploy ai --project-ref YOUR_REF
-   supabase secrets set GROQ_API_KEY=... --project-ref YOUR_REF   # or GEMINI_API_KEY
    ```
-   Keep JWT verification enabled; the app sends the signed-in user's access token.
-6. A manager can load sample review history for their team when it has no reviews.
+   ```bash
+   supabase secrets set GROQ_API_KEY=... --project-ref YOUR_REF
+   ```
+   Use `GEMINI_API_KEY` instead of, or as well as, `GROQ_API_KEY` if you prefer Gemini. Then check that **Edge Functions → ai → Enforce JWT verification** is switched on, so only signed-in users can use the function.
+7. Sign in as the manager. If the team has no reviews yet, click **Load 3 months of sample history**.
 
 ### 2. Run locally
 ```bash
-Copy-Item .env.example .env.local   # set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY
 npm install
+```
+```bash
+copy .env.production .env.local
+```
+```bash
 npm run dev
 ```
-The app requires Supabase Auth and a provisioned profile; it does not fall back to local demo accounts or browser-stored reviews.
+On macOS or Linux, use `cp` instead of `copy`. `.env.local` points the local app at the live Supabase project, so anything you save locally appears on the website too. To use a different project, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` (see `.env.example`).
 
 ### 3. Hosting (GitHub Pages)
-Before the first deployment, open Settings → Pages and set **Build and deployment → Source** to **GitHub Actions**. The workflow at `.github/workflows/deploy.yml` then builds and deploys on every push.
-The production Supabase URL and publishable key live in `.env.production`. The publishable key is meant to be public; RLS controls access.
+Before the first deployment, open the repository's **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. The workflow at `.github/workflows/deploy.yml` then runs the tests, builds and deploys on every push to `main` or `claude/zealous-einstein-f45a4f`. If a test fails, nothing is deployed.
+
+The production Supabase URL and publishable key live in `.env.production`. The publishable key is meant to be public; Row Level Security controls what each user can do.
+
+Pushing changes to `supabase/schema.sql` or `supabase/functions/ai/index.ts` doesn't update Supabase. Run the SQL in the SQL Editor and redeploy the function separately.
 
 ### 4. Tests
 ```bash
 npm test
+```
+```bash
 npm run build
 ```
 
 ## Data model
-`profiles` maps each Supabase Auth user to a provisioned role and team; employee profiles also map to one employee roster row. `reviews` contains `employee_id`, `employee_name`, `manager_id` (Auth user ID), `manager_name`, `team_id`, `period` (YYYY-MM), three 1–5 scores, generated `overall`, `comment`, `ai_check`, and timestamps. Unique on `(employee_id, period)`: a manager's resubmission updates the existing monthly review.
+- **`teams`:** one row per team.
+- **`employees`:** the roster: `id`, `name`, `title`, `team_id`.
+- **`profiles`:** links each Supabase Auth user to a `role` (`manager` or `employee`) and a `team_id`; employee profiles also link to one `employee_id`.
+- **`reviews`:** one row per employee per month: `employee_id`, `employee_name`, `manager_id` (the manager's Auth user ID), `manager_name`, `team_id`, `period` (`YYYY-MM`), the three 1–5 scores, a generated `overall` average, `comment` (10–5,000 characters), `ai_check` (the coach's verdict) and timestamps. Unique on `(employee_id, period)`: resubmitting a month updates that month's review.
 
-## Authorization
-- Employees can read only their own reviews and roster record. Managers can read and write reviews and roster records only for their assigned team.
-- Profile writes are not exposed to the client; provision roles and team membership through an administrator account.
-- The browser's Supabase publishable key is public by design. Database permissions and RLS enforce authorization.
-- Existing demo reviews for seeded employee IDs are assigned to `engineering` by the schema migration. Legacy rows for unknown employee IDs remain unscoped and are not visible through RLS.
+## Who can see and change what
+- **Managers** read the roster and every review for their own team, and create or update reviews for employees on that team, always under their own user ID.
+- **Employees** read only their own roster entry and their own reviews.
+- **Signed-out visitors** can't read anything.
+- **Roles and teams** are set only by an administrator in Supabase. The app can read your own profile but can't change any.
+- The browser's Supabase publishable key is public by design; the database's Row Level Security rules enforce all of the above.
 - Sample roster names and review history are fictional.
