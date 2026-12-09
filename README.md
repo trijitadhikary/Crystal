@@ -75,7 +75,7 @@ Review comments and scores are sent to the AI provider. Check its data-handling 
    ```bash
    supabase secrets set GROQ_API_KEY=... --project-ref YOUR_REF
    ```
-   Use `GEMINI_API_KEY` instead of, or as well as, `GROQ_API_KEY` if you prefer Gemini. Then check that **Edge Functions → ai → Enforce JWT verification** is switched on, so only signed-in users can use the function.
+   Use `GEMINI_API_KEY` instead of, or as well as, `GROQ_API_KEY` if you prefer Gemini. The function checks every request with Supabase Auth and only answers signed-in users. You can also deploy it without the CLI: paste `supabase/functions/ai/index.ts` into **Edge Functions → ai → Code** and click **Deploy**.
 7. Sign in as the manager. If the team has no reviews yet, click **Load 3 months of sample history**.
 
 ### 2. Run locally

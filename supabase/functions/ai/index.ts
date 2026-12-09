@@ -3,7 +3,9 @@
 //   GROQ_API_KEY   (free tier at console.groq.com)        or
 //   GEMINI_API_KEY (free tier at aistudio.google.com)
 // With neither set, it forwards to Pollinations' free keyless endpoint.
-// Deploy with Supabase JWT verification enabled: supabase functions deploy ai
+// Only signed-in users may call it: every request's token is checked with Supabase Auth (signedIn below).
+// Supabase's "Verify JWT" setting alone isn't enough, because the public publishable key passes it.
+// Deploy: supabase functions deploy ai   (or paste this file into Dashboard -> Edge Functions -> ai -> Code)
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -24,11 +26,34 @@ async function openAICompatible(url: string, key: string | null, model: string, 
   return data.choices?.[0]?.message?.content as string;
 }
 
+// True only for a real signed-in user's session token. The public key, an expired token or a
+// made-up one are rejected by Supabase Auth.
+async function signedIn(req: Request): Promise<boolean> {
+  const header = req.headers.get('Authorization') ?? '';
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token || token.startsWith('sb_')) return false; // publishable/secret keys are not user sessions
+  const url = Deno.env.get('SUPABASE_URL');
+  const apikey = req.headers.get('apikey') ?? Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+  if (!url || !apikey) return false;
+  try {
+    const res = await fetch(`${url}/auth/v1/user`, { headers: { apikey, Authorization: `Bearer ${token}` } });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') {
     return new Response(JSON.stringify({ error: 'method not allowed' }), {
       status: 405,
+      headers: { ...CORS, 'Content-Type': 'application/json' },
+    });
+  }
+  if (!(await signedIn(req))) {
+    return new Response(JSON.stringify({ error: 'sign in to use AI features' }), {
+      status: 401,
       headers: { ...CORS, 'Content-Type': 'application/json' },
     });
   }

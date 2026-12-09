@@ -162,7 +162,7 @@ It calls `listReviews(teamId, employeeId)`. RLS returns only that person's revie
   2. Gemini models, only if `GEMINI_API_KEY` is set.
   3. Pollinations, a free keyless model limited to about 1 reply every 45 seconds per IP.
 - **Response:** `{ text, provider }`. The app shows the provider under each answer, e.g. "via Groq · openai/gpt-oss-120b".
-- **Sign-in check:** the function relies on Supabase's "Enforce JWT verification" setting to reject requests without a valid sign-in token. Keep it switched on (see section 10).
+- **Sign-in check:** before doing anything else, `signedIn()` asks Supabase Auth (`/auth/v1/user`) whether the request's token belongs to a real signed-in user, and returns 401 if not. This matters because Supabase's own "Verify JWT" setting also accepts the public publishable key, which is visible in the website's code, so on its own it wouldn't stop strangers from using your AI quota.
 
 ### 7c. Feature 1: feedback coach (`coachReview`)
 **Purpose:** catch problems in a review before it's saved.
@@ -227,7 +227,6 @@ An employee who should be reviewed but never needs to sign in doesn't need an ac
 
 ## 10. Known gaps
 
-- **AI function sign-in check:** keep **Enforce JWT verification** switched on for the `ai` function (Supabase → Edge Functions → `ai` → Details). If it's off, anyone with the public key can send requests to the function and use the Groq quota, even though the app itself always sends a sign-in token.
 - **Shared demo accounts:** the README publishes the demo logins so evaluators can try the app. Anyone can sign in as the demo manager and change reviews, so use only fictional data.
 - **One team:** the schema seeds a single team, `engineering`. More teams work, but they're added by hand in SQL.
 - **AI and real data:** review comments and scores are sent to the AI provider. Check its data-handling terms before using real employee information.
