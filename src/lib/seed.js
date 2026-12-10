@@ -55,6 +55,36 @@ const PHRASES = {
 const PROJECTS = ['the billing revamp', 'the mobile onboarding flow', 'the Q4 reporting pipeline',
   'the support-ticket triage tool', 'the design-system migration', 'the search relevance work'];
 
+// Each review ends with a next step aimed at the weakest dimension, and most later reviews say how
+// the previous one went. A few deliberately skip the follow-up, as real reviews do.
+const NEXT = {
+  q: 'Next step: check each deliverable against its acceptance criteria before handing it over, to cut rework.',
+  a: 'Next step: be on time for every stand-up and flag any absence in the team channel beforehand.',
+  t: 'Next step: pair with a teammate once a week and give at least one constructive code review each sprint.',
+  stretch: (project) => `Next step: run a knowledge-share session on ${project} for the wider team.`,
+};
+const GOAL = { q: 'cutting rework', a: 'punctuality at stand-ups', t: 'pairing and code reviews' };
+
+function focusOf([q, a, t]) {
+  if (Math.min(q, a, t) >= 4) return 'stretch';
+  return [['q', q], ['a', a], ['t', t]].sort((x, y) => x[1] - y[1])[0][0];
+}
+
+function followUpLine(focus, prevScores, scores, prevProject) {
+  if (focus === 'stretch') {
+    const before = prevScores.reduce((x, y) => x + y, 0);
+    const now = scores.reduce((x, y) => x + y, 0);
+    return now >= before
+      ? `Last month's goal of a knowledge-share session on ${prevProject}: delivered and well received.`
+      : `Last month's goal of a knowledge-share session on ${prevProject}: postponed, so it carries over.`;
+  }
+  const i = { q: 0, a: 1, t: 2 }[focus];
+  const change = scores[i] - prevScores[i];
+  if (change > 0) return `Last month's goal on ${GOAL[focus]}: clear progress.`;
+  if (change === 0) return `Last month's goal on ${GOAL[focus]}: some progress, not yet consistent.`;
+  return `Last month's goal on ${GOAL[focus]}: not done yet, so it stays the priority.`;
+}
+
 export function buildSeed(employees, manager, now = new Date()) {
   const cur = currentPeriod(now);
   const periods = [shiftPeriod(cur, -3), shiftPeriod(cur, -2), shiftPeriod(cur, -1)];
@@ -63,10 +93,16 @@ export function buildSeed(employees, manager, now = new Date()) {
     const p = PROFILES[emp.id];
     if (!p) return;
     const months = idx % 2 === 0 ? [...periods, cur] : periods; // even-indexed people already reviewed this month
+    let previous = null;
     months.forEach((period, step) => {
-      const [q, a, t] = p.base.map((b, i) => clamp(b + p.drift[i] * step));
+      const scores = p.base.map((b, i) => clamp(b + p.drift[i] * step));
+      const [q, a, t] = scores;
       const project = PROJECTS[(idx + step) % PROJECTS.length];
-      const comment = `${PHRASES.q[q]} on ${project}; ${PHRASES.a[a]}. ${PHRASES.t[t]}.`;
+      const focus = focusOf(scores);
+      const opener = previous && (idx + step) % 4 !== 3 ? `${followUpLine(previous.focus, previous.scores, scores, previous.project)} ` : '';
+      const next = focus === 'stretch' ? NEXT.stretch(project) : NEXT[focus];
+      const comment = `${opener}${PHRASES.q[q]} on ${project}; ${PHRASES.a[a]}. ${PHRASES.t[t]}. ${next}`;
+      previous = { focus, scores, project };
       const [y, m] = period.split('-').map(Number);
       const created = new Date(y, m - 1, Math.min(26, 20 + (idx % 6)), 10, 0, 0);
       rows.push({

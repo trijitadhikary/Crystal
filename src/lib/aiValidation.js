@@ -36,3 +36,45 @@ export function validateTrendOutput(output) {
   }
   return output;
 }
+
+const FOLLOW_UP = ['addressed', 'not_mentioned', 'none'];
+
+// Coach output fields for next-step follow-through. Missing or malformed fields return null so the
+// caller can fill them from the rule-based check instead of discarding the whole coach answer.
+export function validateFollowUp(value, hadPreviousStep) {
+  if (!value || !FOLLOW_UP.includes(value.status) || typeof value.note !== 'string' || value.note.length > 400) return null;
+  if (!hadPreviousStep) return { status: 'none', note: '' };
+  if (value.status === 'none') return null;
+  return { status: value.status, note: value.note.trim() };
+}
+
+export function validateNextStep(value) {
+  if (typeof value !== 'string') return null;
+  const step = value.trim().replace(/^next steps?\s*[:\-–—]\s*/i, '');
+  return step.length >= 8 && step.length <= 300 ? step : null;
+}
+
+const FINDING_TYPES = new Set(['spread', 'halo', 'drift', 'duplicates', 'depth', 'language', 'overrides', 'follow_through']);
+const SEVERITIES = new Set(['ok', 'watch', 'act']);
+
+// Calibration report. Language flags are kept only when the quote really appears in that person's
+// comment for that month, so the AI cannot put words in a manager's mouth.
+export function validateCalibrationOutput(output, reviews) {
+  if (!output || typeof output.headline !== 'string' || !output.headline.trim() || output.headline.length > 160) throw new Error('AI returned an invalid calibration headline.');
+  if (typeof output.summary !== 'string' || !output.summary.trim() || output.summary.length > 1200) throw new Error('AI returned an invalid calibration summary.');
+  if (!Array.isArray(output.findings) || output.findings.length > 8 || !output.findings.every((f) =>
+    f && FINDING_TYPES.has(f.type) && SEVERITIES.has(f.severity) &&
+    typeof f.title === 'string' && f.title.trim() && f.title.length <= 120 &&
+    typeof f.detail === 'string' && f.detail.trim() && f.detail.length <= 600)) {
+    throw new Error('AI returned invalid calibration findings.');
+  }
+  if (!stringList(output.actions, 4, 300)) throw new Error('AI returned invalid calibration actions.');
+  const language = Array.isArray(output.language) ? output.language : [];
+  const grounded = language.slice(0, 6).filter((l) => {
+    if (!l || [l.employee, l.period, l.quote, l.issue, l.suggestion].some((x) => typeof x !== 'string' || !x.trim() || x.length > 400)) return false;
+    const review = reviews.find((r) => r.employee_name === l.employee && r.period === l.period);
+    return !!review && review.comment.toLowerCase().includes(l.quote.toLowerCase().replace(/^["“]|["”]$/g, '').trim());
+  });
+  const rank = { act: 0, watch: 1, ok: 2 };
+  return { ...output, findings: [...output.findings].sort((a, b) => rank[a.severity] - rank[b.severity]), language: grounded };
+}

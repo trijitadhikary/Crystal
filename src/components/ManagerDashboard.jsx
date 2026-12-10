@@ -8,6 +8,7 @@ import ReviewForm from './ReviewForm.jsx';
 import TrendChart from './TrendChart.jsx';
 import Timeline from './Timeline.jsx';
 import HRAssistant from './HRAssistant.jsx';
+import CalibrationReport from './CalibrationReport.jsx';
 import useTrend from './useTrend.js';
 
 export default function ManagerDashboard({ manager }) {
@@ -75,6 +76,7 @@ export default function ManagerDashboard({ manager }) {
         </div>
         <nav className="tabs" aria-label="Manager views">
           <button className={tab === 'team' ? 'on' : ''} onClick={() => setTab('team')}>Team</button>
+          <button className={tab === 'calibration' ? 'on' : ''} onClick={() => setTab('calibration')}>Calibration</button>
           <button className={tab === 'ask' ? 'on' : ''} onClick={() => setTab('ask')}>Ask HR assistant</button>
         </nav>
       </div>
@@ -98,6 +100,7 @@ export default function ManagerDashboard({ manager }) {
       )}
 
       {tab === 'ask' && <HRAssistant reviews={reviews} employees={employees} />}
+      {tab === 'calibration' && <CalibrationReport reviews={reviews} employees={employees} />}
 
       {tab === 'team' && (
         <div className="mgr">

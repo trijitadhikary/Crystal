@@ -4,6 +4,7 @@ import { coachReview, refineFeedback } from '../lib/ai.js';
 import { saveReview } from '../lib/store.js';
 import { currentPeriod, shiftPeriod, periodLabel } from '../lib/dates.js';
 import { errorMessage } from '../lib/errors.js';
+import { extractNextStep, previousStepFor } from '../lib/followThrough.js';
 
 const blank = { output_quality: 0, attendance: 0, teamwork: 0 };
 
@@ -23,7 +24,7 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
   useEffect(() => {
     setScores(existing ? { output_quality: existing.output_quality, attendance: existing.attendance, teamwork: existing.teamwork } : blank);
     setComment(existing ? existing.comment : '');
-    setCoach(existing?.ai_check || null);
+    setCoach(existing?.ai_check ? { ...existing.ai_check, next_step: existing.ai_check.next_step || extractNextStep(existing.comment) } : null);
     setRefinement(null);
     setCheckedText(existing?.ai_check ? key(existing, existing.comment) : '');
   }, [employee.id, period, existing?.id]); // eslint-disable-line
@@ -36,11 +37,12 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
     .filter((r) => r.period < period)
     .sort((a, b) => a.period.localeCompare(b.period))
     .slice(-3);
+  const { review: prevReview, step: prevStep } = previousStepFor(history, period);
 
   async function runCoach() {
     setBusy('coach'); setMsg(null);
     try {
-      const res = await coachReview({ employee, scores, comment, history: prior });
+      const res = await coachReview({ employee, scores, comment, history: prior, previousStep: prevStep });
       setCoach(res);
       setCheckedText(key(scores, comment));
       return res;
@@ -81,7 +83,12 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
         employee_id: employee.id, employee_name: employee.name,
         manager_id: manager.id, manager_name: manager.name, team_id: manager.teamId,
         period, ...scores, comment: comment.trim(),
-        ai_check: { alignment: check.alignment, mismatches: check.mismatches, specificity: check.specificity, provider: check.provider, overridden: check.alignment === 'mismatch' && force },
+        ai_check: {
+          alignment: check.alignment, mismatches: check.mismatches, specificity: check.specificity, provider: check.provider,
+          overridden: check.alignment === 'mismatch' && force,
+          next_step: check.next_step || extractNextStep(comment) || null,
+          follow_up: prevStep && check.follow_up && check.follow_up.status !== 'none' ? { status: check.follow_up.status, note: check.follow_up.note } : null,
+        },
       });
       setMsg({ type: 'ok', text: `Saved ${employee.name}'s ${periodLabel(period)} review.` });
       if (onSaved) {
@@ -124,6 +131,20 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
           </div>
         </fieldset>
       ))}
+
+      {prevReview && (
+        <div className={`prev-step ${prevStep ? '' : 'none'}`}>
+          {prevStep ? (
+            <>
+              <h4>Next step set in {periodLabel(prevReview.period)}</h4>
+              <p>“{prevStep}”</p>
+              <span className="hint">Say how this went, and end with a new next step. The AI coach checks both.</span>
+            </>
+          ) : (
+            <span className="hint">The {periodLabel(prevReview.period)} review didn't set a clear next step. End this one with one, so next month's review can follow it up.</span>
+          )}
+        </div>
+      )}
 
       <label htmlFor="comment" className="lbl">Comment</label>
       <textarea id="comment" rows={5} value={comment}
@@ -172,6 +193,15 @@ export default function ReviewForm({ employee, manager, history, onSaved }) {
           {coach.mismatches?.length > 0 && (
             <ul className="flags">{coach.mismatches.map((m, i) => <li key={i}><b>{m.dimension}:</b> {m.note}</li>)}</ul>
           )}
+          {coach.follow_up && coach.follow_up.status !== 'none' && (
+            <p className={`follow ${coach.follow_up.status}`}>
+              <b>{coach.follow_up.status === 'addressed' ? '✓ Follows up last month’s next step.' : '○ Doesn’t say how last month’s next step went.'}</b>
+              {coach.follow_up.note ? ` ${coach.follow_up.note}` : ''}
+            </p>
+          )}
+          {coach.next_step
+            ? <p className="follow next"><b>Next step this review sets:</b> {coach.next_step}</p>
+            : coach.alignment && <p className="follow not_mentioned"><b>○ No clear next step yet.</b> End the comment with one concrete action for next month.</p>}
           {coach.issues?.length > 0 && <ul className="issues">{coach.issues.map((s, i) => <li key={i}>{s}</li>)}</ul>}
           {coach.rewrite && (
             <div className="rewrite">

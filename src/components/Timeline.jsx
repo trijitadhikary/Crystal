@@ -1,5 +1,6 @@
 import { DIMENSIONS, Overall, ScorePips, Delta } from './Bits.jsx';
 import { fmtDate, periodLabel } from '../lib/dates.js';
+import { followUpOf, nextStepOf } from '../lib/followThrough.js';
 
 // Newest-first timeline of monthly reviews.
 export default function Timeline({ reviews }) {
@@ -9,6 +10,8 @@ export default function Timeline({ reviews }) {
     <ol className="timeline">
       {sorted.map((r, i) => {
         const prev = sorted[i + 1];
+        const step = nextStepOf(r);
+        const followUp = prev ? followUpOf(r, prev) : null;
         return (
           <li key={r.id || r.period} className="tl-item">
             <div className="tl-when">
@@ -25,6 +28,17 @@ export default function Timeline({ reviews }) {
                 </div>
               </div>
               <blockquote>{r.comment}</blockquote>
+              {(followUp?.step || step) && (
+                <div className="tl-steps">
+                  {followUp?.step && (
+                    <p className={`follow ${followUp.status}`}>
+                      <b>{followUp.status === 'addressed' ? '✓ Followed up:' : '○ Not followed up:'}</b>
+                      {' '}{periodLabel(prev.period, { month: 'long' })}’s next step, “{followUp.step}”
+                    </p>
+                  )}
+                  {step && <p className="follow next"><b>Next step:</b> {step}</p>}
+                </div>
+              )}
               <p className="meta">{r.manager_name} · {fmtDate(r.updated_at || r.created_at)}</p>
             </div>
           </li>

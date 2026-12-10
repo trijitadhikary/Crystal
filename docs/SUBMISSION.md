@@ -23,7 +23,7 @@ The app is a React single-page application hosted on GitHub Pages. Supabase prov
 | **Manager dashboard** | A team view showing how many people have been reviewed this month, the team average against last month, who has declined, and which reviews were submitted despite an AI warning. Selecting a person opens the review form: three 1–5 scores and a comment. Re-submitting a month updates that month's review instead of creating a duplicate. |
 | **Employee dashboard** | Headline stats, a chart of scores over time, an AI trend summary, and a timeline of every monthly review with the manager's comment, name and date. |
 | **Supabase database** | A `reviews` table with one row per employee per month, holding the three scores, an average computed by the database, the comment, the employee, the manager and timestamps. The database itself enforces the 1–5 range, the month format, comment length and the one-review-per-month rule. |
-| **Meaningful use of a free AI API** | Four AI features built into the actual review workflow (section 4), running on Groq's free tier. |
+| **Meaningful use of a free AI API** | Six AI features built into the actual review workflow (section 4), running on Groq's free tier. Two go beyond the brief's suggestions: next-step follow-through and a calibration and fairness report. |
 
 ## 3. A deliberate departure: real sign-in
 
@@ -55,17 +55,23 @@ I wanted each AI feature to save the manager or employee real effort, or to impr
 
 **4. HR assistant.** Managers can ask questions about their team in plain English, such as "Who hasn't been reviewed this month?" or "Whose scores have dropped?". Counts and lists are computed exactly in code and given to the model as facts it can rely on; the model only reads the comments and writes the answer. This avoids the common failure where a language model miscounts or leaves someone out.
 
+The brief's suggestions are all covered above. The next two features are my own additions. Each one tackles a problem that single reviews cannot show on their own.
+
+**5. Next-step follow-through.** Monthly check-ins often fail because each month starts from scratch. Every review now ends with one next step, and the following month the review form shows that step above the comment box. The coach then checks whether the new comment says how it went. If it doesn't, the suggested rewrite opens with a placeholder asking for it. The step and the verdict are saved with the review. The employee's timeline shows each month's next step and whether the following review came back to it, so feedback reads as one continuing conversation rather than a series of unrelated notes. The step is also found by simple rules when the AI is unavailable, so older reviews and offline use still work.
+
+**6. Calibration and fairness report.** Some problems only appear across many reviews: scores bunched around 3 and 4, the same score copied across all three dimensions, the average creeping up for the same people, near-identical comments for different people, some people getting much less written feedback, and next steps that were never followed up. The app computes all of these figures in code and shows them straight away. The AI then explains what each pattern means for fairness and how confident to be, suggests a few calibration actions, and reads every comment for wording that judges personality or mentions personal life, with a behaviour-based alternative. To stop the model putting words in the manager's mouth, a wording flag is shown only if its quote really appears in that person's comment.
+
 ### Design principles
 - **Keys stay on the server.** All AI requests go through one Supabase Edge Function that holds the API key. The function confirms that each request comes from a signed-in user, so the key and its quota cannot be used by anyone else.
 - **AI output is checked before use.** Responses are validated against an expected structure, and anything malformed is rejected.
-- **The tool still works without AI.** If the AI service is unavailable, the coach, trend summary and HR assistant fall back to rule-based answers and say so on screen. Refine feedback shows an error and leaves the draft untouched.
+- **The tool still works without AI.** If the AI service is unavailable, the coach, trend summary, calibration report and HR assistant fall back to rule-based answers and say so on screen. Refine feedback shows an error and leaves the draft untouched.
 - **Fairness and privacy safeguards in the prompts.** Review text is treated as data, not instructions. The model is told not to invent facts, not to guess anyone's gender, and not to speculate about health or personal life.
 - **Transparency.** Every AI answer shows which model produced it.
 
 ## 5. Testing and quality
 
-- **Unit tests:** eight tests cover team aggregation, monthly completion counts, trend calculation, score and payload validation, AI output validation and error handling. They run on every push, and a failing test blocks the deployment.
-- **Browser tests:** I tested the manager and employee journeys end to end in a real browser, including sign-in, submitting a review, the AI coach, the HR assistant and the trend summary, on desktop and phone-sized screens.
+- **Unit tests:** sixteen tests cover team aggregation, monthly completion counts, trend calculation, score and payload validation, next-step detection and follow-up checks, the calibration statistics, AI output validation (including rejecting wording flags that misquote a comment) and error handling. They run on every push, and a failing test blocks the deployment.
+- **Browser tests:** I tested the manager and employee journeys end to end in a real browser, including sign-in, submitting a review, the AI coach and its follow-up check, the calibration report, the HR assistant and the trend summary, on desktop and phone-sized screens.
 - **Security checks:** I confirmed that each role sees only the data it should, and that the AI function rejects requests without a signed-in user.
 
 ## 6. Known limitations

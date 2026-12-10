@@ -2,8 +2,8 @@
 
 A small internal tool for monthly performance check-ins for a team of about 20 people.
 
-- **Manager:** scores each person 1–5 on Output Quality, Attendance and Teamwork, writes a comment, and submits one review per person per month.
-- **Employee:** sees their own score history as a chart and a timeline of monthly feedback, with a plain-English trend summary.
+- **Manager:** scores each person 1–5 on Output Quality, Attendance and Teamwork, writes a comment, and submits one review per person per month. A calibration report checks all their reviews for fairness.
+- **Employee:** sees their own score history as a chart and a timeline of monthly feedback, with a plain-English trend summary and each month's next step and whether it was followed up.
 
 **Stack:** React 18 + Vite, Supabase (Auth, Postgres with Row Level Security, an Edge Function), a free LLM API (Groq), hosted on GitHub Pages.
 
@@ -17,8 +17,8 @@ For end-user instructions and a technical reference in one document, see [docs/T
 
 | Role | Email | Password | What you'll see |
 |---|---|---|---|
-| Manager | `alex@crystal-demo.test` | `demo1234` | Team dashboard, the 1–5 review form with the AI coach and "Refine feedback", AI trend summaries, and the HR assistant |
-| Employee | `priya@crystal-demo.test` | `demo1234` | Priya Shah's own score history, timeline and AI trend summary |
+| Manager | `alex@crystal-demo.test` | `demo1234` | Team dashboard, the 1–5 review form with the AI coach and "Refine feedback", AI trend summaries, the calibration report and the HR assistant |
+| Employee | `priya@crystal-demo.test` | `demo1234` | Priya Shah's own score history, timeline with next steps, and AI trend summary |
 
 The sign-in page also lists both accounts with one-click **Sign in as…** buttons (`src/lib/demoAccounts.js`; empty that list to hide them). These are shared demo accounts with fictional sample data. Anyone with this README can sign in with them, so don't enter real employee information.
 
@@ -27,11 +27,13 @@ The sign-in page also lists both accounts with one-click **Sign in as…** butto
 | Feature | Where | Why it matters |
 |---|---|---|
 | **Feedback coach** | Manager → review form; runs automatically on submit | Flags comments that contradict the scores (e.g. "great month!" with 2/5), extreme scores with no evidence, and vague feedback. Rates specificity and offers a rewrite that keeps the manager's facts and invents nothing: missing details become `[placeholder: …]` slots. If the manager overrides a flag, that's stored in `ai_check` and counted on the dashboard. |
+| **Next-step follow-through** | Review form, timelines, calibration report | Each review should end with one next step. Next month the form shows that step above the comment, and the coach checks the new comment says how it went; if not, its rewrite opens with a placeholder for it. The step and the verdict are saved in `ai_check`, and both timelines show each month's step and whether the following review followed it up. This turns separate monthly notes into one ongoing conversation. |
+| **Calibration report** | Manager → "Calibration" | Looks across the last 3 months of reviews for problems no single review shows: scores bunched in the middle, the same score on all three dimensions, the average creeping up for the same people, near-identical comments, people getting much less written feedback, overridden flags, and next steps nobody followed up. The numbers are computed in code; the AI explains what they mean, reads every comment for wording about personality or personal life, and suggests better wording. A wording flag is shown only if its quote really appears in that comment. |
 | **Refine feedback** | Manager → review form | A separate button that polishes the manager's own draft for clarity and tone without adding facts. The manager chooses whether to apply it, and the coach checks the new text again before saving. |
 | **Trend summary + actions** | Employee dashboard (automatic) and the manager's employee panel (on request) | Turns months of scores and comments into a headline, a trend label, strengths, focus areas and 2–3 concrete actions grounded in what the comments said. Cached until the data changes. |
 | **HR assistant** | Manager → "Ask HR assistant" | Plain-English questions about the team ("Who hasn't been reviewed this month?", "Whose scores have dropped?"). Exact counts are computed in code and handed to the model as trusted facts, so the model writes the answer but doesn't do the arithmetic. |
 
-Every AI answer is checked before it's shown. If the AI is unavailable or returns something malformed, the coach, trend summary and HR assistant fall back to rule-based answers, and the screen says so. Refine feedback shows an error instead, so the manager keeps their original draft. Each answer shows which provider produced it.
+Every AI answer is checked before it's shown. If the AI is unavailable or returns something malformed, the coach, trend summary, calibration report and HR assistant fall back to rule-based answers, and the screen says so. Refine feedback shows an error instead, so the manager keeps their original draft. Each answer shows which provider produced it.
 
 ### How AI requests travel
 1. The app sends every AI request, with the user's sign-in token, to the Supabase Edge Function `ai` (`supabase/functions/ai`). The browser never calls an AI provider directly.

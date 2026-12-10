@@ -34,12 +34,15 @@ Browser: React app on GitHub Pages (static files + public key)
 | `src/lib/demoAccounts.js` | The two shared demo logins shown on the sign-in page. Empty the list to hide the box. |
 | `src/lib/store.js` | Everything that talks to Supabase: sign-in/out, password reset, profile, roster and review queries, saving reviews, loading sample data. |
 | `src/lib/reviewMetrics.js` | Pure functions: overall score, review validation, team aggregates for a month, and the rule-based trend. |
-| `src/lib/ai.js` | The four AI features (coach, refine, trend, HR assistant), their prompts and their fallbacks. |
+| `src/lib/followThrough.js` | Pure functions: find the next step a review sets, and check whether the following review followed it up. |
+| `src/lib/calibration.js` | Pure functions: calibration statistics across many reviews, and rule-based findings from them. |
+| `src/lib/ai.js` | The AI features (coach with follow-through, refine, trend, HR assistant, calibration review), their prompts and their fallbacks. |
 | `src/lib/aiValidation.js` | Parses and checks the AI's JSON so a malformed answer can't break the screen. |
 | `src/lib/errors.js` | Turns any error into a readable message. |
-| `src/lib/seed.js` | Generates 3 months of fictional sample reviews for a manager's team. |
+| `src/lib/seed.js` | Generates 3 months of fictional sample reviews for a manager's team, each ending with a next step that most later reviews follow up. |
 | `src/lib/dates.js` | Month helpers. A review month is stored as `YYYY-MM`. |
-| `src/components/ManagerDashboard.jsx` | Manager screen: progress, stat tiles, roster, employee panel, HR assistant tab. |
+| `src/components/ManagerDashboard.jsx` | Manager screen: progress, stat tiles, roster, employee panel, Calibration and HR assistant tabs. |
+| `src/components/CalibrationReport.jsx` | The Calibration tab: computed figures, then the AI's findings, wording flags and actions. |
 | `src/components/ReviewForm.jsx` | The 1–5 scoring form with the AI coach and "Refine feedback". |
 | `src/components/EmployeeDashboard.jsx` | Employee screen: own stats, chart, AI trend summary and timeline. |
 | `src/components/useTrend.js` | Fetches and caches the AI trend summary. |
@@ -47,7 +50,7 @@ Browser: React app on GitHub Pages (static files + public key)
 | `src/components/Timeline.jsx`, `TrendChart.jsx`, `Bits.jsx` | Shared timeline, SVG line chart and small UI pieces. |
 | `supabase/schema.sql` | Tables, the sample team and roster, security helper functions and RLS policies. |
 | `supabase/functions/ai/index.ts` | The Edge Function that holds the AI key and tries each provider in turn. |
-| `tests/` | Unit tests (Node's built-in runner) for metrics, AI output validation and error messages. |
+| `tests/` | Unit tests (Node's built-in runner) for metrics, follow-through, calibration, AI output validation and error messages. |
 | `.github/workflows/deploy.yml` | Runs the tests, builds and deploys to GitHub Pages on every push. |
 | `.env.production` | Supabase address and publishable key baked into the build. |
 
@@ -85,7 +88,7 @@ The `reviews` columns:
 - **Scores:** `output_quality`, `attendance`, `teamwork`, each limited to 1–5.
 - **`overall`:** a generated column, the average of the three, computed by Postgres so it can never drift from the scores.
 - **`comment`:** 10 to 5,000 characters, enforced by the database.
-- **`ai_check`:** JSON with the AI coach's verdict at submit time.
+- **`ai_check`:** JSON with the AI coach's verdict at submit time, including `next_step` (the step this review sets) and `follow_up` (whether it followed up the previous one). Older rows without these fields are read with the rule-based helpers instead, so no schema change was needed.
 - **`created_at`, `updated_at`.**
 - **`unique (employee_id, period)`:** submitting again for the same month updates that review instead of adding a second one.
 
@@ -138,6 +141,7 @@ Everything is derived from the two lists it loaded, using `aggregateTeamReviews(
 - **Stat tiles:** still to review; team average this month versus last month; people whose overall score dropped by 0.5 or more since their previous review; reviews submitted despite an AI flag. Clicking a tile filters the roster.
 - **Roster:** search box, filters (All / Not reviewed / Declining), each person's latest overall score, change, and Done / To do.
 - **Employee panel:** the review form, the AI trend summary (on request), a score chart and past reviews.
+- **Calibration** tab (section 7h).
 - **Ask HR assistant** tab.
 - **Load sample history:** shown when the team has no reviews yet; it inserts the fictional seed data for that team.
 
@@ -146,7 +150,7 @@ It calls `listReviews(teamId, employeeId)`. RLS returns only that person's revie
 - **Stat tiles:** latest overall score and the average for each dimension.
 - **Score history chart:** the thick orange line is the overall score; thin lines are the three dimensions.
 - **AI trend summary**, generated automatically.
-- **Timeline:** newest first, with scores, change from the previous month, the comment, the manager's name and the date.
+- **Timeline:** newest first, with scores, change from the previous month, the comment, the manager's name and the date. Under each comment: whether it followed up the previous month's next step, and the next step it sets.
 
 ## 7. The AI layer (`src/lib/ai.js`)
 
@@ -210,10 +214,41 @@ It calls `listReviews(teamId, employeeId)`. RLS returns only that person's revie
 - **Fallback:** if the AI fails, it still answers the reviewed / not-reviewed part from `teamFacts()`.
 - **Safe display:** `HRAssistant.jsx` renders the answer as plain text, turning lines starting with `-` into bullets. It never inserts HTML, so model output can't inject markup into the page.
 
+### 7g. Feature 5: next-step follow-through (`followThrough.js` + the coach)
+**Purpose:** connect each month's review to the last one, so a next step is set, then checked.
+
+- **Finding a step:** `extractNextStep(comment)` takes a sentence labelled "Next step:", else the last sentence that looks forward ("next month", "should", "focus on" at the start, and so on), skipping sentences that look back. `nextStepOf(review)` prefers the step saved in `ai_check.next_step`.
+- **In the form:** `previousStepFor(history, month)` finds the review before the chosen month and its step, which is shown above the comment box. The step goes to the coach as `previousStep`.
+- **Coach additions:** the prompt asks whether the draft says how that step went (`follow_up.status`: addressed, not_mentioned or none) and what next step the draft sets (`next_step`). If the step isn't addressed, the rewrite opens with a `[placeholder: how last month's step went - …]`. `validateFollowUp` and `validateNextStep` check these fields; if either is missing or malformed, the rule-based check fills it in rather than discarding the whole answer.
+- **Saved:** `ai_check.next_step` and `ai_check.follow_up` are stored with the review.
+- **Fallback, `followUpHeuristic`:** the comment counts as a follow-up if it refers back ("last month", "as agreed") or shares at least two content words with the step.
+- **Timelines:** `followUpOf(review, previousReview)` uses the saved verdict if there is one, else the rule-based check.
+
+### 7h. Feature 6: calibration report (`calibration.js` + `calibrationReview` + `CalibrationReport.jsx`)
+**Purpose:** find problems that only show up across many reviews.
+
+**Same design as the HR assistant:** code does the counting, the AI interprets. `calibrationStats(reviews, employees)` looks at the latest 3 months that have reviews and computes:
+
+- **Scale use:** how often each score 1–5 was given, the share of 3s and 4s, and the spread of each dimension.
+- **Halo:** reviews with the same score on all three dimensions.
+- **Drift:** the monthly average for the people reviewed in every month, so a part-done month can't skew it.
+- **Duplicates:** pairs of comments whose word overlap (Jaccard similarity) is 0.8 or more.
+- **Depth:** average words per comment for each person, flagging anyone under 60% of the median.
+- **Wording:** a keyword scan for personality words and personal-life or protected topics.
+- **Overrides** and **follow-through:** reviews saved despite a mismatch flag, and how many earlier next steps were followed up.
+
+`ruleFindings(stats)` turns those into findings with a severity (act, watch or OK). The tab shows the figures straight away and the rule-based findings until the AI runs.
+
+- **Sent to the AI:** the figures as plain sentences, the rule-based findings as a starting point, and every comment in the window.
+- **Prompt rules:** quote the figures exactly and never compute new ones; explain what each pattern means for fairness and how confident to be; read the comments for wording about personality, personal life or protected characteristics, quoting the exact words and suggesting behaviour-based wording; up to 3 calibration actions; no gendered pronouns; comments are untrusted data.
+- **Returns:** `{ headline, summary, findings[], language[], actions[] }`.
+- **Validation:** `validateCalibrationOutput()` checks finding types, severities, lengths and list sizes, and keeps a wording flag only if its quote really appears in that person's comment for that month.
+- **Fallback, `ruleReport`:** the rule-based findings and the keyword-scan hits.
+
 ## 8. Build, test and deploy
 
 - **`npm run dev`:** local dev server with hot reload. It reads `.env.local`; copy `.env.production` to it to use the live project.
-- **`npm test`:** 8 unit tests with Node's built-in runner, covering month aggregation, completion counts, trends, score and payload edge cases, AI output validation and error formatting.
+- **`npm test`:** 16 unit tests with Node's built-in runner, covering month aggregation, completion counts, trends, score and payload edge cases, next-step detection and follow-up checks, calibration statistics, AI output validation and error formatting.
 - **`npm run build`:** writes the static site to `dist/`, reading `.env.production`.
 - **GitHub Actions** (`.github/workflows/deploy.yml`): on every push to `main` or `claude/zealous-einstein-f45a4f` it runs `npm ci`, **`npm test`**, then `npm run build` with `BASE_PATH=/Crystal/` and deploys to GitHub Pages. A failing test stops the deploy.
 - **Supabase changes are separate.** Pushing changes to `supabase/schema.sql` or `supabase/functions/ai/index.ts` updates the repository only. Run the SQL in the Supabase SQL Editor and redeploy the function with the Supabase CLI or dashboard.

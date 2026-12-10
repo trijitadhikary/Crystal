@@ -29,25 +29,26 @@ If sign-in succeeds but the app reports that your account has no valid team role
 2. Use the team dashboard to see monthly completion, team averages, employees whose scores have declined, and reviews submitted despite an AI mismatch warning.
 3. Search or filter the roster, then select an employee.
 4. Choose the review month. The form offers the current month and previous two months. An existing review for a month is loaded for editing.
-5. Score Output Quality, Attendance and Teamwork from 1 to 5. Add a comment of at least 10 characters.
+5. Score Output Quality, Attendance and Teamwork from 1 to 5. Add a comment of at least 10 characters. If the previous review set a next step, it appears above the comment box: say how it went, and end the comment with a new next step.
 6. Optionally select **Refine feedback** to request a clearer version of your draft. Review it and choose whether to use it; the feature does not save automatically.
-7. Select **Check with AI coach** or submit the review. The coach checks consistency and specificity. If it flags a mismatch, review the warning and either adjust the scores/comment or explicitly select **Submit anyway**.
+7. Select **Check with AI coach** or submit the review. The coach checks consistency, specificity, and whether the comment follows up last month's next step and sets a new one. If it flags a mismatch, review the warning and either adjust the scores/comment or explicitly select **Submit anyway**.
 8. Submit or update the review. The dashboard refreshes after saving. Only one review per employee per month is stored; submitting again updates that month.
-9. Select **Ask HR assistant** to ask questions about your team's roster and reviews. The assistant only receives data available to your manager account.
+9. Select **Calibration** to check the last 3 months of your reviews for patterns such as bunched or copied scores, near-identical comments, rising averages and next steps nobody followed up. The figures appear immediately; select **Run AI calibration review** for an explanation of each one, suggested actions and a read of the wording of every comment.
+10. Select **Ask HR assistant** to ask questions about your team's roster and reviews. The assistant only receives data available to your manager account.
 
 If there are no reviews yet, the manager dashboard offers **Load 3 months of sample history**. This inserts fictional demo reviews without replacing existing rows. Use this only when sample data is appropriate for the project.
 
 ### Employee workflow
 
 1. Sign in with an employee account.
-2. The employee dashboard shows that employee's own review history, score averages, chart, timeline and trend summary.
+2. The employee dashboard shows that employee's own review history, score averages, chart, timeline and trend summary. Each timeline entry shows the next step that month's review set, and whether the following review followed up the one before it.
 3. Employees cannot create or edit reviews in the app.
 
 ### Privacy and AI
 
 Review comments and scores are sent to the configured AI provider through the Supabase Edge Function when AI features are used. Do not enter real employee information unless your organization has reviewed the provider's data-handling terms and approved that use. AI output can be wrong; managers remain responsible for review content and decisions.
 
-The coach, trend summary and HR assistant can fall back to rule-based output when the AI service is unavailable. Feedback refinement reports an error instead and leaves the original draft unchanged. The UI identifies the provider used.
+The coach, trend summary, calibration report and HR assistant can fall back to rule-based output when the AI service is unavailable. Feedback refinement reports an error instead and leaves the original draft unchanged. The UI identifies the provider used.
 
 ## Administrator guide
 
@@ -153,9 +154,10 @@ The function validates its input, verifies the signed-in user and tries configur
 
 | Feature | Behavior |
 |---|---|
-| Feedback coach | Checks score/comment alignment per dimension and specificity, and suggests a rewrite with `[placeholder]` slots for missing details. Runs automatically on submit. Falls back to rule-based checks. |
+| Feedback coach | Checks score/comment alignment per dimension, specificity, and follow-through on the previous review's next step, and suggests a rewrite with `[placeholder]` slots for missing details. Runs automatically on submit. Saves the next step and the follow-up verdict in `ai_check`. Falls back to rule-based checks. |
 | Feedback refinement | Polishes a manager draft without adding facts. Reports an error if AI is unavailable, leaving the draft unchanged. |
 | Trend summary | Summarizes an employee's last 6 reviews. Runs automatically for employees and on request for managers, and is cached locally until a review changes. Falls back to a computed trend. |
+| Calibration report | Statistics over the last 3 months of reviews are computed in code (`calibration.js`); the AI explains them, suggests actions and reviews comment wording. Wording flags whose quote isn't in the comment are dropped. Falls back to rule-based findings and a keyword scan. |
 | HR assistant | Answers questions over manager-visible team data; counts and completion facts are computed in code and provided as trusted context. Falls back to the computed completion facts. |
 
 AI output is validated before display. It is advisory and does not replace manager judgment.
@@ -173,6 +175,9 @@ AI output is validated before display. It is advisory and does not replace manag
 | `src/lib/ai.js` | AI prompts, provider requests and client-side fallbacks. |
 | `src/lib/aiValidation.js` | Checks AI JSON responses before they're displayed. |
 | `src/lib/reviewMetrics.js` | Review validation, team aggregates and the rule-based trend. |
+| `src/lib/followThrough.js` | Finds a review's next step and checks whether the next review followed it up. |
+| `src/lib/calibration.js` | Calibration statistics and rule-based findings. |
+| `src/components/CalibrationReport.jsx` | The manager's Calibration tab. |
 | `tests/` | Unit tests run by `npm test` and by the deploy workflow. |
 | `supabase/schema.sql` | Database schema, seed roster and RLS policies. |
 | `supabase/functions/ai/index.ts` | Authenticated AI proxy and provider chain. |
