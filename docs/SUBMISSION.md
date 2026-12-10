@@ -6,8 +6,9 @@
 | **Source code** | https://github.com/trijitadhikary/Crystal |
 | **Manager login** | `alex@crystal-demo.test` / `demo1234` |
 | **Employee login** | `priya@crystal-demo.test` / `demo1234` |
+| **Second employee (scores falling)** | `daniel@crystal-demo.test` / `demo1234` |
 
-The sign-in page also has **Sign in as Alex** and **Sign in as Priya** buttons, so you can switch between the two roles in one click. All names and review history are fictional.
+The sign-in page also has **Sign in as Alex**, **Sign in as Priya** and **Sign in as Daniel** buttons, so you can switch between roles in one click. Priya is doing well; Daniel's scores are falling, which shows how the trend summary and next-step follow-through handle someone who is struggling. All names and review history are fictional.
 
 ## 1. Overview
 
@@ -19,7 +20,7 @@ The app is a React single-page application hosted on GitHub Pages. Supabase prov
 
 | Requirement | What I built |
 |---|---|
-| **Simple login** | Email and password sign-in through Supabase Auth, with one shared demo account per role. I went beyond hardcoded users; section 3 explains why. |
+| **Simple login** | Email and password sign-in through Supabase Auth, with shared demo accounts for a manager and two employees. I went beyond hardcoded users; section 3 explains why. |
 | **Manager dashboard** | A team view showing how many people have been reviewed this month, the team average against last month, who has declined, and which reviews were submitted despite an AI warning. Selecting a person opens the review form: three 1–5 scores and a comment. Re-submitting a month updates that month's review instead of creating a duplicate. |
 | **Employee dashboard** | Headline stats, a chart of scores over time, an AI trend summary, and a timeline of every monthly review with the manager's comment, name and date. |
 | **Supabase database** | A `reviews` table with one row per employee per month, holding the three scores, an average computed by the database, the comment, the employee, the manager and timestamps. The database itself enforces the 1–5 range, the month format, comment length and the one-review-per-month rule. |
@@ -36,7 +37,7 @@ The final version uses Supabase Auth with a `profiles` table that links each acc
 - **Signed-out visitors** cannot read anything.
 - **Roles** are assigned by an administrator; nobody can give themselves one, and public sign-up is switched off.
 
-To keep evaluation simple, the two demo accounts are listed on the sign-in page.
+To keep evaluation simple, the demo accounts are listed on the sign-in page.
 
 ## 4. How the AI adds value
 

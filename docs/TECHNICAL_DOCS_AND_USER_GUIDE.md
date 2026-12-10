@@ -10,7 +10,7 @@ Crystal Check-ins is a small internal tool for monthly performance reviews. Mana
 
 ### Sign in
 
-Use the email and password supplied by your administrator. To try the prototype, use the **Demo accounts** box under the form: **Sign in as Alex** opens the manager view and **Sign in as Priya** the employee view. Accounts are provisioned by an administrator; public sign-up is disabled. Your role and team assignment determine which dashboard appears.
+Use the email and password supplied by your administrator. To try the prototype, use the **Demo accounts** box under the form: **Sign in as Alex** opens the manager view, and **Sign in as Priya** and **Sign in as Daniel** open the employee view for someone doing well and someone whose scores are falling. Accounts are provisioned by an administrator; public sign-up is disabled. Your role and team assignment determine which dashboard appears.
 
 If you forget your password:
 

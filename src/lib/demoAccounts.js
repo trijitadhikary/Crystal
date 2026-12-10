@@ -3,4 +3,5 @@
 export const DEMO_ACCOUNTS = [
   { role: 'Manager', name: 'Alex Morgan', email: 'alex@crystal-demo.test', password: 'demo1234' },
   { role: 'Employee', name: 'Priya Shah', email: 'priya@crystal-demo.test', password: 'demo1234' },
+  { role: 'Employee', name: 'Daniel Kim (scores falling)', email: 'daniel@crystal-demo.test', password: 'demo1234' },
 ];
