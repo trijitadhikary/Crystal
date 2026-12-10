@@ -64,3 +64,12 @@ test('validates the coach follow-up fields', () => {
   assert.equal(validateNextStep('Next step: lead the retro.'), 'lead the retro.');
   assert.equal(validateNextStep(''), null);
 });
+
+test('finds gendered pronouns in AI prose but not in labels or exact quotes', async () => {
+  const { genderedPronouns, proseOf } = await import('../src/lib/aiValidation.js');
+  assert.deepEqual(genderedPronouns(['By November his quality score fell.']), ['his']);
+  assert.deepEqual(genderedPronouns(['Their output and other work improved; Sheila helped.']), []);
+  const reply = JSON.stringify({ summary: 'Daniel slipped.', language: [{ quote: 'her attitude', issue: 'Judges personality.' }] });
+  assert.deepEqual(genderedPronouns(proseOf(reply, true)), []);
+  assert.deepEqual(genderedPronouns(proseOf('She did well.', false)), ['she']);
+});

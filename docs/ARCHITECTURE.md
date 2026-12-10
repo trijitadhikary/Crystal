@@ -159,6 +159,7 @@ It calls `listReviews(teamId, employeeId)`. RLS returns only that person's revie
 - `viaProxy` gets the current session and sends the user's **access token** in the `Authorization` header, plus the publishable key.
 - If the function returns **404** (not deployed), the app stops trying for 30 seconds. Other errors, such as a provider rate limit, are retried on the next request.
 - If `chat` fails, each feature decides what to do (see the fallbacks below).
+- **Pronoun check, `chatNeutral`:** every feature calls the AI through this wrapper. If the reply's prose uses he, she, his, her and so on, it sends the reply back once, asking for the same content with first names or "they". Labels and exact quotes of a manager's comment are not checked or changed. If the retry fails, the first reply is kept.
 
 ### 7b. The Edge Function (`supabase/functions/ai/index.ts`)
 - **Input checks:** the body must be valid JSON with 1–20 messages, each a known role with text, at most 60,000 characters in total, and `json` must be true or false. Anything else gets a 400 error.
@@ -248,7 +249,7 @@ It calls `listReviews(teamId, employeeId)`. RLS returns only that person's revie
 ## 8. Build, test and deploy
 
 - **`npm run dev`:** local dev server with hot reload. It reads `.env.local`; copy `.env.production` to it to use the live project.
-- **`npm test`:** 16 unit tests with Node's built-in runner, covering month aggregation, completion counts, trends, score and payload edge cases, next-step detection and follow-up checks, calibration statistics, AI output validation and error formatting.
+- **`npm test`:** 17 unit tests with Node's built-in runner, covering month aggregation, completion counts, trends, score and payload edge cases, next-step detection and follow-up checks, calibration statistics, AI output validation, the pronoun check and error formatting.
 - **`npm run build`:** writes the static site to `dist/`, reading `.env.production`.
 - **GitHub Actions** (`.github/workflows/deploy.yml`): on every push to `main` or `claude/zealous-einstein-f45a4f` it runs `npm ci`, **`npm test`**, then `npm run build` with `BASE_PATH=/Crystal/` and deploys to GitHub Pages. A failing test stops the deploy.
 - **Supabase changes are separate.** Pushing changes to `supabase/schema.sql` or `supabase/functions/ai/index.ts` updates the repository only. Run the SQL in the Supabase SQL Editor and redeploy the function with the Supabase CLI or dashboard.

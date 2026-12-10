@@ -66,12 +66,12 @@ The brief's suggestions are all covered above. The next two features are my own 
 - **Keys stay on the server.** All AI requests go through one Supabase Edge Function that holds the API key. The function confirms that each request comes from a signed-in user, so the key and its quota cannot be used by anyone else.
 - **AI output is checked before use.** Responses are validated against an expected structure, and anything malformed is rejected.
 - **The tool still works without AI.** If the AI service is unavailable, the coach, trend summary, calibration report and HR assistant fall back to rule-based answers and say so on screen. Refine feedback shows an error and leaves the draft untouched.
-- **Fairness and privacy safeguards in the prompts.** Review text is treated as data, not instructions. The model is told not to invent facts, not to guess anyone's gender, and not to speculate about health or personal life.
+- **Fairness and privacy safeguards in the prompts.** Review text is treated as data, not instructions. The model is told not to invent facts, not to guess anyone's gender, and not to speculate about health or personal life. Because models sometimes slip, the app also checks every reply for he, she, his or her and asks the model once to rewrite it with first names or "they".
 - **Transparency.** Every AI answer shows which model produced it.
 
 ## 5. Testing and quality
 
-- **Unit tests:** sixteen tests cover team aggregation, monthly completion counts, trend calculation, score and payload validation, next-step detection and follow-up checks, the calibration statistics, AI output validation (including rejecting wording flags that misquote a comment) and error handling. They run on every push, and a failing test blocks the deployment.
+- **Unit tests:** seventeen tests cover team aggregation, monthly completion counts, trend calculation, score and payload validation, next-step detection and follow-up checks, the calibration statistics, AI output validation (including rejecting wording flags that misquote a comment), the pronoun check and error handling. They run on every push, and a failing test blocks the deployment.
 - **Browser tests:** I tested the manager and employee journeys end to end in a real browser, including sign-in, submitting a review, the AI coach and its follow-up check, the calibration report, the HR assistant and the trend summary, on desktop and phone-sized screens.
 - **Security checks:** I confirmed that each role sees only the data it should, and that the AI function rejects requests without a signed-in user.
 

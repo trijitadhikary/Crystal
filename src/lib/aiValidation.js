@@ -78,3 +78,27 @@ export function validateCalibrationOutput(output, reviews) {
   const rank = { act: 0, watch: 1, ok: 2 };
   return { ...output, findings: [...output.findings].sort((a, b) => rank[a.severity] - rank[b.severity]), language: grounded };
 }
+
+// Gendered pronouns the prompts forbid: people are referred to by first name or "they".
+const GENDERED = /\b(he|she|him|her|his|hers|himself|herself)\b/gi;
+// Fields that hold labels or exact quotes of a manager's comment, which must not be reworded.
+const NOT_PROSE = new Set(['quote', 'employee', 'period', 'dimension', 'type', 'severity', 'status', 'alignment', 'trend']);
+
+export function genderedPronouns(texts) {
+  const found = new Set();
+  for (const text of texts) for (const m of String(text).matchAll(GENDERED)) found.add(m[0].toLowerCase());
+  return [...found];
+}
+
+// Every piece of prose in an AI reply: all strings in a JSON reply except labels and quotes, or the whole text.
+export function proseOf(text, json) {
+  if (!json) return [text];
+  const out = [];
+  const walk = (value, key) => {
+    if (typeof value === 'string') { if (!NOT_PROSE.has(key)) out.push(value); }
+    else if (Array.isArray(value)) value.forEach((v) => walk(v, key));
+    else if (value && typeof value === 'object') Object.entries(value).forEach(([k, v]) => walk(v, k));
+  };
+  try { walk(parseJson(text)); } catch { return [text]; }
+  return out;
+}

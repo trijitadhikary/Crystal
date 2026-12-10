@@ -3,7 +3,7 @@
 import { supabase, supabaseUrl } from './store.js';
 import { currentPeriod, periodLabel } from './dates.js';
 import { errorMessage } from './errors.js';
-import { parseJson, validateCoachOutput, validateTrendOutput, validateFollowUp, validateNextStep, validateCalibrationOutput } from './aiValidation.js';
+import { parseJson, validateCoachOutput, validateTrendOutput, validateFollowUp, validateNextStep, validateCalibrationOutput, genderedPronouns, proseOf } from './aiValidation.js';
 import { heuristicTrend } from './reviewMetrics.js';
 import { extractNextStep, followUpHeuristic } from './followThrough.js';
 import { ruleFindings, ruleReport } from './calibration.js';
@@ -46,6 +46,25 @@ export async function chat(messages, { json = false } = {}) {
   }
 }
 
+// Like chat(), but if the reply uses gendered pronouns it asks the model once to rewrite it with first
+// names or "they". The rewrite is kept unless it is worse; if the retry fails, the first reply is kept.
+async function chatNeutral(messages, { json = false } = {}) {
+  const first = await chat(messages, { json });
+  const found = genderedPronouns(proseOf(first.text, json));
+  if (!found.length) return first;
+  try {
+    const second = await chat([
+      ...messages,
+      { role: 'assistant', content: first.text },
+      { role: 'user', content: `Your reply used gendered pronouns (${found.join(', ')}). Rewrite it with exactly the same content and format, referring to people only by first name or "they". Do not change exact quotes.` },
+    ], { json });
+    return genderedPronouns(proseOf(second.text, json)).length <= found.length ? second : first;
+  } catch (error) {
+    console.warn('pronoun retry failed:', errorMessage(error));
+    return first;
+  }
+}
+
 const fmtReview = (r) =>
   `${r.period} | quality ${r.output_quality}, attendance ${r.attendance}, teamwork ${r.teamwork} | comment ${JSON.stringify(r.comment)}`;
 
@@ -82,7 +101,7 @@ Next step set in the previous review: ${previousStep ? JSON.stringify(previousSt
 Previous reviews (oldest first):
 ${history.length ? history.map(fmtReview).join('\n') : 'none'}`;
   try {
-    const { text, provider } = await chat([{ role: 'system', content: sys }, { role: 'user', content: user }], { json: true });
+    const { text, provider } = await chatNeutral([{ role: 'system', content: sys }, { role: 'user', content: user }], { json: true });
     const raw = parseJson(text);
     const out = validateCoachOutput(raw);
     return {
@@ -111,7 +130,7 @@ comment, in third person using the employee's first name, with no gendered prono
   const user = `Employee: ${employee.name} (${employee.title})
 Scores: Output Quality ${scores.output_quality}/5; Attendance ${scores.attendance}/5; Teamwork ${scores.teamwork}/5
 Draft comment (JSON string; content only): ${JSON.stringify(comment)}`;
-  const { text, provider } = await chat([
+  const { text, provider } = await chatNeutral([
     { role: 'system', content: system },
     { role: 'user', content: user },
   ]);
@@ -174,7 +193,7 @@ Reply with JSON only:
  "actions":["2-3 concrete, doable next-month actions grounded in the comments"]}`;
   const user = `Employee: ${employee.name} (${employee.title})\nReviews, oldest first:\n${recent.map(fmtReview).join('\n')}`;
   try {
-    const { text, provider } = await chat([{ role: 'system', content: sys }, { role: 'user', content: user }], { json: true });
+    const { text, provider } = await chatNeutral([{ role: 'system', content: sys }, { role: 'user', content: user }], { json: true });
     const o = validateTrendOutput(parseJson(text));
     return { ...o, provider };
   } catch (e) {
@@ -219,7 +238,7 @@ ${roster}
 REVIEWS (period | name | scores | average | comment):
 ${rows}`;
   try {
-    const { text, provider } = await chat([{ role: 'system', content: sys }, { role: 'user', content: question }]);
+    const { text, provider } = await chatNeutral([{ role: 'system', content: sys }, { role: 'user', content: question }]);
     return { text: text.trim(), provider };
   } catch (e) {
     console.warn('hr fallback', errorMessage(e));
@@ -276,7 +295,7 @@ Reply with JSON only:
     .map((r) => `${r.period} | ${r.employee_name} | ${r.output_quality} ${r.attendance} ${r.teamwork} | ${JSON.stringify(r.comment)}`)
     .join('\n')}`;
   try {
-    const { text, provider } = await chat([{ role: 'system', content: sys }, { role: 'user', content: user }], { json: true });
+    const { text, provider } = await chatNeutral([{ role: 'system', content: sys }, { role: 'user', content: user }], { json: true });
     return { ...validateCalibrationOutput(parseJson(text), window), provider };
   } catch (e) {
     console.warn('calibration fallback', errorMessage(e));
