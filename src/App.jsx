@@ -76,6 +76,9 @@ export default function App() {
         {auth.user?.role === 'manager' && <ManagerDashboard manager={auth.user} />}
         {auth.user?.role === 'employee' && <EmployeeDashboard employee={auth.user} />}
       </main>
+      <footer style={{ textAlign: 'center', padding: '16px 12px 24px', color: 'var(--muted)', fontSize: '13px' }}>
+        Designed by Trijit Adhikary
+      </footer>
     </div>
   );
 }
