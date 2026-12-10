@@ -1,51 +1,99 @@
-# Crystal People (Lite) — Submission Note
+# Crystal Check-ins: Submission Report
 
-## Hosted tool link
-- https://trijitadhikary.github.io/Crystal/
+| | |
+|---|---|
+| **Live tool** | https://trijitadhikary.github.io/Crystal/ |
+| **Source code** | https://github.com/trijitadhikary/Crystal |
+| **Manager login** | `alex@crystal-demo.test` / `demo1234` |
+| **Employee login** | `priya@crystal-demo.test` / `demo1234` |
 
-## GitHub link
-- https://github.com/trijitadhikary/Crystal
+The sign-in page also has **Sign in as Alex** and **Sign in as Priya** buttons, so you can switch between the two roles in one click. All names and review history are fictional.
 
-## Project summary
-Crystal People (Lite) is a small internal prototype for monthly performance check-ins (team of ~20). Managers score employees 1–5 on **Output Quality, Attendance, Teamwork**, add a written comment per review, and submit one review per employee per month (stored in Supabase). Employees sign in and view their own **score history, timeline of feedback, and an AI-generated trend summary**. The app is built as a React (Vite) SPA with Supabase (Auth, Postgres + RLS, Edge Function for AI) and uses a **free AI API** via a server-side proxy.
+## 1. Overview
 
-## Tech stack
-- **Frontend:** React 18 + Vite
-- **Backend/services:** Supabase (Auth, Postgres, Row Level Security, Edge Functions)
-- **AI:** Free AI providers routed through a Supabase Edge Function (`ai`) with fallbacks (Groq → Gemini if configured → Pollinations). The browser never calls providers directly; requests require a signed-in user token.
+Crystal Check-ins is a working prototype of an internal tool for monthly performance check-ins in a team of about 20 people. A manager scores each team member from 1 to 5 on Output Quality, Attendance and Teamwork, writes a comment, and submits one review per person per month. Employees sign in to see their own score history, a timeline of their manager's feedback, and a plain-English summary of how they are trending.
 
-## What’s built (mapped to the assignment)
-### Roles
-- **Manager:** Team dashboard (completion, averages, declining signals, overrides visibility), roster search/filters, per-employee review form (1–5 × 3 + comment, 10–5000 chars), edit/update for the selected month (upsert by employee+period), HR assistant (team Q&A grounded in computed facts), and optional sample history load for demos.
-- **Employee:** Own dashboard with latest/average stats, score chart, AI trend summary, and chronological timeline including comments and manager context (RLS-restricted to self).
+The app is a React single-page application hosted on GitHub Pages. Supabase provides sign-in, the Postgres database and a small server-side function that calls the AI model. Every push to the repository runs the test suite and redeploys the site automatically.
 
-### Persistence (Supabase)
-- Tables include `teams`, `employees`, `profiles`, `reviews` (one row per employee per month: `period` `YYYY-MM`, three scores, generated `overall`, `comment`, `manager_id/name`, `team_id`, `ai_check`, timestamps). Constraints and RLS enforce role/team scoping.
+## 2. How the build meets the brief
 
-### Login note (important deviation from “hardcoded users, no auth system”)
-- The assignment stated: “Simple login — Hardcoded users are fine, no auth system needed.”
-- This submission uses **Supabase Auth (email/password)** plus `profiles` (role/team/employee linkage) and RLS, because it enforces access rules server-side and better reflects a real internal tool.
-- For easy evaluation, the sign-in UI may offer **demo accounts** (documented in README) so reviewers can switch roles quickly without manual provisioning steps during a demo.
+| Requirement | What I built |
+|---|---|
+| **Simple login** | Email and password sign-in through Supabase Auth, with one shared demo account per role. I went beyond hardcoded users; section 3 explains why. |
+| **Manager dashboard** | A team view showing how many people have been reviewed this month, the team average against last month, who has declined, and which reviews were submitted despite an AI warning. Selecting a person opens the review form: three 1–5 scores and a comment. Re-submitting a month updates that month's review instead of creating a duplicate. |
+| **Employee dashboard** | Headline stats, a chart of scores over time, an AI trend summary, and a timeline of every monthly review with the manager's comment, name and date. |
+| **Supabase database** | A `reviews` table with one row per employee per month, holding the three scores, an average computed by the database, the comment, the employee, the manager and timestamps. The database itself enforces the 1–5 range, the month format, comment length and the one-review-per-month rule. |
+| **Meaningful use of a free AI API** | Four AI features built into the actual review workflow (section 4), running on Groq's free tier. |
 
-## Why I used AI the way I did (and why it’s meaningful)
-I treated AI as an assistant embedded in real workflows (not decoration):
+## 3. A deliberate departure: real sign-in
 
-1. **Feedback coach (manager, before/around submit):** Checks alignment between scores and comment (per-dimension mismatches, extreme scores without evidence, specificity issues), suggests a rewrite that preserves facts and uses `[placeholder: …]` for missing details (with heuristics fallback). This reduces vague or contradictory feedback and makes reviews more actionable.
-2. **Refine feedback (optional):** Polishes manager wording for clarity/tone without inventing facts; if AI fails, the original draft is kept (explicit error) so data integrity is preserved.
-3. **Trend summary + suggested actions (employee automatic / manager on demand):** Turns recent reviews into a short headline, trend label, strengths/focus, and 2–3 concrete actions grounded in comments (cached until data changes; heuristic fallback). This saves time vs. scanning raw history.
-4. **HR assistant (manager):** Answers plain-English questions (e.g. who not reviewed this month) using **code-computed facts** plus RLS-scoped review context, with strict prompting to avoid speculation/invented numbers and plain-text safe rendering. This makes reporting questions faster without trusting the model for arithmetic.
+The brief allowed hardcoded users with no authentication system. My first version worked that way, but it meant any visitor could read or edit every review, because a browser app cannot keep a database key secret. For a tool that handles performance feedback, that felt like the wrong thing to demonstrate.
 
-Design choices: all AI calls go through a **single authenticated Edge Function** (no client-held provider keys), outputs are **validated/parsed defensively**, and every feature has a **non-AI fallback** or safe failure mode where appropriate.
+The final version uses Supabase Auth with a `profiles` table that links each account to a role and a team. Row Level Security rules in the database then decide what each person can do:
 
-## What I would improve with more time
-- Add a clear in-app/onboarding copy for demo vs production data handling and make this submission note easy to find (e.g. link from README).
-- Strengthen automated tests around AI validation paths and key UI flows (integration/e2e for manager submit + coach/refine).
-- Improve accessibility (keyboard flows, ARIA polish) and mobile layout QA.
-- Add export/share (e.g. PDF/CSV for a review period) and richer admin tooling for provisioning users/teams (while keeping RLS).
-- Tune prompt/versioning and observability (structured logs/metrics for AI fallbacks, latency) and document provider/data-processing assumptions for reviewers.
-- Optional: support multiple teams more explicitly in UI (schema already allows growth) and add audit history for overridden AI flags.
+- **Managers** can read and write reviews only for their own team.
+- **Employees** can read only their own reviews.
+- **Signed-out visitors** cannot read anything.
+- **Roles** are assigned by an administrator; nobody can give themselves one, and public sign-up is switched off.
 
-## How to run locally (brief)
-- `npm install`, set env (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`; see `.env.example` / project docs), `npm run dev`.
-- Tests: `npm test`, build: `npm run build`.
-- Supabase schema and Edge Function deployment steps are documented in `README.md` and `docs/TECHNICAL_DOCS_AND_USER_GUIDE.md`.
+To keep evaluation simple, the two demo accounts are listed on the sign-in page.
+
+## 4. How the AI adds value
+
+I wanted each AI feature to save the manager or employee real effort, or to improve the quality of the data, rather than to sit alongside the tool as a chatbot.
+
+**1. Feedback coach.** This runs automatically whenever a manager submits a review.
+- **Mismatches:** it checks each score against what the comment actually says, and flags praise next to a low score, criticism next to a high one, and extreme scores with no supporting evidence.
+- **Specificity:** it rates how specific the feedback is.
+- **Rewrite:** it suggests a version that keeps the manager's facts, ends with a next step, and marks anything missing as `[placeholder: …]` instead of inventing it.
+- **Override:** if the manager submits anyway, the override is recorded and counted on the dashboard.
+- **Example:** in testing, a glowing comment paired with scores of 2/2/2 was flagged on all three dimensions, with a specificity of 1 out of 5.
+
+**2. Refine feedback.** An optional button polishes the manager's own draft for clarity and tone without adding facts. The suggestion is applied only if the manager accepts it, and the coach checks the new text again before it is saved.
+
+**3. Trend summary with suggested actions.** It turns an employee's recent reviews into a headline, a trend label (improving, stable, declining or mixed), strengths, focus areas and two or three concrete actions for next month, all drawn from the actual comments. It appears automatically for the employee and on request for the manager, and is cached until the reviews change.
+
+**4. HR assistant.** Managers can ask questions about their team in plain English, such as "Who hasn't been reviewed this month?" or "Whose scores have dropped?". Counts and lists are computed exactly in code and given to the model as facts it can rely on; the model only reads the comments and writes the answer. This avoids the common failure where a language model miscounts or leaves someone out.
+
+### Design principles
+- **Keys stay on the server.** All AI requests go through one Supabase Edge Function that holds the API key. The function confirms that each request comes from a signed-in user, so the key and its quota cannot be used by anyone else.
+- **AI output is checked before use.** Responses are validated against an expected structure, and anything malformed is rejected.
+- **The tool still works without AI.** If the AI service is unavailable, the coach, trend summary and HR assistant fall back to rule-based answers and say so on screen. Refine feedback shows an error and leaves the draft untouched.
+- **Fairness and privacy safeguards in the prompts.** Review text is treated as data, not instructions. The model is told not to invent facts, not to guess anyone's gender, and not to speculate about health or personal life.
+- **Transparency.** Every AI answer shows which model produced it.
+
+## 5. Testing and quality
+
+- **Unit tests:** eight tests cover team aggregation, monthly completion counts, trend calculation, score and payload validation, AI output validation and error handling. They run on every push, and a failing test blocks the deployment.
+- **Browser tests:** I tested the manager and employee journeys end to end in a real browser, including sign-in, submitting a review, the AI coach, the HR assistant and the trend summary, on desktop and phone-sized screens.
+- **Security checks:** I confirmed that each role sees only the data it should, and that the AI function rejects requests without a signed-in user.
+
+## 6. Known limitations
+
+- **Shared demo accounts:** anyone with these details can sign in as the demo manager and change reviews. Only fictional data should be entered.
+- **Data sent to the AI provider:** review comments and scores are sent to the provider for processing. Real employee data would need the provider's data-handling terms to be reviewed first.
+- **Password-reset emails:** Supabase's built-in email service only delivers to the project team's own addresses. Resets for other users would need a custom email provider.
+- **Single team:** the database supports more than one team, but the interface and sample data are set up for one.
+
+## 7. What I would do with more time
+
+- **Automated end-to-end tests** for the main manager and employee journeys, run alongside the existing unit tests.
+- **An admin screen** for adding users and assigning roles, instead of doing it in the Supabase dashboard.
+- **An audit trail** for reviews and AI overrides, showing who changed what and when.
+- **Export** of a month's reviews to CSV or PDF.
+- **Better visibility into the AI's behaviour:** prompt versioning, and logs of how often each feature falls back and how long responses take.
+- **A full accessibility review**, including keyboard navigation and screen-reader testing.
+
+## 8. Running it locally
+
+```bash
+npm install
+```
+```bash
+copy .env.production .env.local
+```
+```bash
+npm run dev
+```
+
+On macOS or Linux, use `cp` instead of `copy`. This points the local app at the same Supabase project as the live site. Run the checks with `npm test` and `npm run build`. Setting up a new Supabase project, including the database schema, user accounts and the AI function, is covered in [`README.md`](../README.md) and [`docs/TECHNICAL_DOCS_AND_USER_GUIDE.md`](TECHNICAL_DOCS_AND_USER_GUIDE.md).
