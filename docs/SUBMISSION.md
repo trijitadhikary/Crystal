@@ -84,7 +84,11 @@ I wanted each AI feature to save the manager or employee real effort, or to impr
 - **Better visibility into the AI's behaviour:** prompt versioning, and logs of how often each feature falls back and how long responses take.
 - **A full accessibility review**, including keyboard navigation and screen-reader testing.
 
-## 8. Running it locally
+## 8. Use of AI tools
+
+I used AI coding assistants during development, mainly Claude (through Claude Code) and GitHub Copilot. They helped with scaffolding the project, writing and reviewing code, debugging, and drafting documentation. I directed the work, made the key product and design decisions, such as moving from hardcoded users to real sign-in, and tested the tool myself. I am responsible for the final result.
+
+## 9. Running it locally
 
 ```bash
 npm install
