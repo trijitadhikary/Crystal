@@ -102,3 +102,10 @@ export function proseOf(text, json) {
   try { walk(parseJson(text)); } catch { return [text]; }
   return out;
 }
+
+export function validatePrepOutput(output) {
+  if (!output || !stringList(output.questions, 3, 300) || output.questions.length < 2) throw new Error('AI returned invalid check-in questions.');
+  if (!stringList(output.reflection, 3, 300) || output.reflection.length < 1) throw new Error('AI returned invalid reflection prompts.');
+  if (!stringList(output.bring ?? [], 2, 300)) throw new Error('AI returned invalid evidence suggestions.');
+  return { questions: output.questions, reflection: output.reflection, bring: output.bring ?? [] };
+}

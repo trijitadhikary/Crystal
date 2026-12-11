@@ -36,3 +36,18 @@ test('sample history sets a next step every month and usually follows it up', ()
   const followed = later.filter((r) => r.comment.startsWith("Last month's goal")).length;
   assert.ok(followed > later.length * 0.6 && followed < later.length);
 });
+
+test('prepares rule-based check-in questions from the latest review', async () => {
+  const { rulePrep } = await import('../src/lib/checkInPrep.js');
+  const { validatePrepOutput } = await import('../src/lib/aiValidation.js');
+  const prep = rulePrep([
+    { period: '2026-10', output_quality: 4, attendance: 3, teamwork: 4, comment: 'Good work.' },
+    { period: '2026-11', output_quality: 3, attendance: 2, teamwork: 3, comment: 'Late starts. Next step: be on time for every stand-up.' },
+  ]);
+  assert.equal(prep.step, 'be on time for every stand-up.');
+  assert.equal(prep.questions.length, 3);
+  assert.match(prep.questions[0], /Attendance/);
+  assert.deepEqual(rulePrep([]).questions, []);
+  assert.throws(() => validatePrepOutput({ questions: ['Only one?'], reflection: ['x'] }));
+  assert.deepEqual(validatePrepOutput({ questions: ['a?', 'b?'], reflection: ['c'] }).bring, []);
+});

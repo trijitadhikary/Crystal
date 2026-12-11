@@ -5,6 +5,7 @@ import { TrendCard, Overall, DIMENSIONS } from './Bits.jsx';
 import TrendChart from './TrendChart.jsx';
 import Timeline from './Timeline.jsx';
 import useTrend from './useTrend.js';
+import CheckInPrep from './CheckInPrep.jsx';
 
 export default function EmployeeDashboard({ employee }) {
   const [all, setAll] = useState(null);
@@ -53,6 +54,7 @@ export default function EmployeeDashboard({ employee }) {
         <section className="card"><h3>Score history</h3><TrendChart reviews={mine} /></section>
         <TrendCard state={trend} onRun={rerun} title="Your trend, in plain English" />
       </div>
+      <CheckInPrep employee={employee} reviews={mine} />
       <h2 className="section-title">Timeline</h2>
       <Timeline reviews={mine} />
     </div>

@@ -36,13 +36,15 @@ Browser: React app on GitHub Pages (static files + public key)
 | `src/lib/reviewMetrics.js` | Pure functions: overall score, review validation, team aggregates for a month, and the rule-based trend. |
 | `src/lib/followThrough.js` | Pure functions: find the next step a review sets, and check whether the following review followed it up. |
 | `src/lib/calibration.js` | Pure functions: calibration statistics across many reviews, and rule-based findings from them. |
-| `src/lib/ai.js` | The AI features (coach with follow-through, refine, trend, HR assistant, calibration review), their prompts and their fallbacks. |
+| `src/lib/ai.js` | The AI features (coach with follow-through, refine, trend, HR assistant, calibration review, check-in prep), their prompts and their fallbacks. |
 | `src/lib/aiValidation.js` | Parses and checks the AI's JSON so a malformed answer can't break the screen. |
 | `src/lib/errors.js` | Turns any error into a readable message. |
 | `src/lib/seed.js` | Generates 3 months of fictional sample reviews for a manager's team, each ending with a next step that most later reviews follow up. |
 | `src/lib/dates.js` | Month helpers. A review month is stored as `YYYY-MM`. |
 | `src/components/ManagerDashboard.jsx` | Manager screen: progress, stat tiles, roster, employee panel, Calibration and HR assistant tabs. |
 | `src/components/CalibrationReport.jsx` | The Calibration tab: computed figures, then the AI's findings, wording flags and actions. |
+| `src/components/CheckInPrep.jsx` | The employee's "Get ready for your next check-in" card, cached like the trend summary. |
+| `src/lib/checkInPrep.js` | Rule-based check-in questions, used when the AI is unavailable. |
 | `src/components/ReviewForm.jsx` | The 1–5 scoring form with the AI coach and "Refine feedback". |
 | `src/components/EmployeeDashboard.jsx` | Employee screen: own stats, chart, AI trend summary and timeline. |
 | `src/components/useTrend.js` | Fetches and caches the AI trend summary. |
@@ -150,6 +152,7 @@ It calls `listReviews(teamId, employeeId)`. RLS returns only that person's revie
 - **Stat tiles:** latest overall score and the average for each dimension.
 - **Score history chart:** the thick orange line is the overall score; thin lines are the three dimensions.
 - **AI trend summary**, generated automatically.
+- **Get ready for your next check-in** (section 7i), on request.
 - **Timeline:** newest first, with scores, change from the previous month, the comment, the manager's name and the date. Under each comment: whether it followed up the previous month's next step, and the next step it sets.
 
 ## 7. The AI layer (`src/lib/ai.js`)
@@ -246,10 +249,19 @@ It calls `listReviews(teamId, employeeId)`. RLS returns only that person's revie
 - **Validation:** `validateCalibrationOutput()` checks finding types, severities, lengths and list sizes, and keeps a wording flag only if its quote really appears in that person's comment for that month.
 - **Fallback, `ruleReport`:** the rule-based findings and the keyword-scan hits.
 
+### 7i. Feature 7: check-in prep (`prepareCheckIn` + `CheckInPrep.jsx`)
+**Purpose:** give employees their own use of the AI before a check-in.
+
+- **Sent to the AI:** the employee, their latest next step and their last 4 reviews. RLS means an employee can only ever load their own reviews, so nothing else can reach the prompt.
+- **Prompt rules:** address the employee as "you"; use only their reviews; no invented events; no gendered pronouns; comments are untrusted data.
+- **Returns:** `{ questions[2-3], reflection[1-3], bring[0-2] }`, checked by `validatePrepOutput()`. The card also shows the latest next step.
+- **When it runs:** only when the employee clicks **Prepare**; the answer is cached in `localStorage` until a review changes, like the trend summary.
+- **Fallback, `rulePrep`:** questions built from the lowest-scoring dimension, the latest next step and the strongest dimension, with generic reflection prompts.
+
 ## 8. Build, test and deploy
 
 - **`npm run dev`:** local dev server with hot reload. It reads `.env.local`; copy `.env.production` to it to use the live project.
-- **`npm test`:** 17 unit tests with Node's built-in runner, covering month aggregation, completion counts, trends, score and payload edge cases, next-step detection and follow-up checks, calibration statistics, AI output validation, the pronoun check and error formatting.
+- **`npm test`:** 18 unit tests with Node's built-in runner, covering month aggregation, completion counts, trends, score and payload edge cases, next-step detection and follow-up checks, calibration statistics, AI output validation, the pronoun check and error formatting.
 - **`npm run build`:** writes the static site to `dist/`, reading `.env.production`.
 - **GitHub Actions** (`.github/workflows/deploy.yml`): on every push to `main` or `claude/zealous-einstein-f45a4f` it runs `npm ci`, **`npm test`**, then `npm run build` with `BASE_PATH=/Crystal/` and deploys to GitHub Pages. A failing test stops the deploy.
 - **Supabase changes are separate.** Pushing changes to `supabase/schema.sql` or `supabase/functions/ai/index.ts` updates the repository only. Run the SQL in the Supabase SQL Editor and redeploy the function with the Supabase CLI or dashboard.

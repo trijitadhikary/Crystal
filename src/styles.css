@@ -207,3 +207,7 @@ blockquote{margin:12px 0 6px;padding:0 0 0 12px;border-left:3px solid var(--acce
 .wording .better{display:block;color:var(--muted);font-size:14px;margin-top:2px}
 @media (max-width:900px){.cal-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.cal-stats .stat.wide{grid-column:1/-1}}
 .cal-intro{flex:1 1 480px}
+
+/* Check-in prep (employee) */
+.prep-body{display:flex;flex-direction:column;gap:12px}
+.prep ol,.prep ul{margin:0 0 8px;padding-left:20px}.prep li{margin-bottom:4px}

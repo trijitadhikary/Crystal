@@ -42,13 +42,14 @@ If there are no reviews yet, the manager dashboard offers **Load 3 months of sam
 
 1. Sign in with an employee account.
 2. The employee dashboard shows that employee's own review history, score averages, chart, timeline and trend summary. Each timeline entry shows the next step that month's review set, and whether the following review followed up the one before it.
-3. Employees cannot create or edit reviews in the app.
+3. Select **Prepare** under **Get ready for your next check-in** for 2–3 questions to ask your manager, prompts to reflect on your latest next step, and evidence to bring. It uses only your own reviews.
+4. Employees cannot create or edit reviews in the app.
 
 ### Privacy and AI
 
 Review comments and scores are sent to the configured AI provider through the Supabase Edge Function when AI features are used. Do not enter real employee information unless your organization has reviewed the provider's data-handling terms and approved that use. AI output can be wrong; managers remain responsible for review content and decisions.
 
-The coach, trend summary, calibration report and HR assistant can fall back to rule-based output when the AI service is unavailable. Feedback refinement reports an error instead and leaves the original draft unchanged. The UI identifies the provider used.
+The coach, trend summary, calibration report, check-in prep and HR assistant can fall back to rule-based output when the AI service is unavailable. Feedback refinement reports an error instead and leaves the original draft unchanged. The UI identifies the provider used.
 
 ## Administrator guide
 
@@ -158,6 +159,7 @@ The function validates its input, verifies the signed-in user and tries configur
 | Feedback refinement | Polishes a manager draft without adding facts. Reports an error if AI is unavailable, leaving the draft unchanged. |
 | Trend summary | Summarizes an employee's last 6 reviews. Runs automatically for employees and on request for managers, and is cached locally until a review changes. Falls back to a computed trend. |
 | Calibration report | Statistics over the last 3 months of reviews are computed in code (`calibration.js`); the AI explains them, suggests actions and reviews comment wording. Wording flags whose quote isn't in the comment are dropped. Falls back to rule-based findings and a keyword scan. |
+| Check-in prep | Employee-side questions, reflection prompts and evidence to bring, from the employee's own last 4 reviews. Runs on request and is cached until a review changes. Falls back to rule-based questions (`checkInPrep.js`). |
 | HR assistant | Answers questions over manager-visible team data; counts and completion facts are computed in code and provided as trusted context. Falls back to the computed completion facts. |
 
 AI output is validated before display. It is advisory and does not replace manager judgment.
@@ -178,6 +180,7 @@ AI output is validated before display. It is advisory and does not replace manag
 | `src/lib/followThrough.js` | Finds a review's next step and checks whether the next review followed it up. |
 | `src/lib/calibration.js` | Calibration statistics and rule-based findings. |
 | `src/components/CalibrationReport.jsx` | The manager's Calibration tab. |
+| `src/components/CheckInPrep.jsx`, `src/lib/checkInPrep.js` | The employee's check-in prep card and its rule-based fallback. |
 | `tests/` | Unit tests run by `npm test` and by the deploy workflow. |
 | `supabase/schema.sql` | Database schema, seed roster and RLS policies. |
 | `supabase/functions/ai/index.ts` | Authenticated AI proxy and provider chain. |
