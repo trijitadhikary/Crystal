@@ -46,6 +46,7 @@ To keep evaluation simple, the demo accounts are listed on the sign-in page.
 I wanted each AI feature to save the manager or employee real effort, or to improve the quality of the data, rather than to sit alongside the tool as a chatbot.
 
 **1. Feedback coach.** This runs automatically whenever a manager submits a review.
+
 - **Mismatches:** it checks each score against what the comment actually says, and flags praise next to a low score, criticism next to a high one, and extreme scores with no supporting evidence.
 - **Specificity:** it rates how specific the feedback is.
 - **Rewrite:** it suggests a version that keeps the manager's facts, ends with a next step, and marks anything missing as `[placeholder: …]` instead of inventing it.
@@ -67,6 +68,7 @@ The brief's suggestions are all covered above. The next three features are my ow
 **7. Getting ready for the next check-in.** Most of the AI helps the manager, so I added one feature for employees. From their own reviews only (the database already limits them to those), it suggests two or three questions to ask their manager, prompts to reflect on how their latest next step went, and the kind of evidence to bring. For an employee whose attendance keeps slipping, it suggests asking what on-time attendance looks like and how progress will be judged. It is written to the employee as "you", runs only when asked, and falls back to rule-based questions built from their lowest score and latest next step.
 
 ### Design principles
+
 - **Keys stay on the server.** All AI requests go through one Supabase Edge Function that holds the API key. The function confirms that each request comes from a signed-in user, so the key and its quota cannot be used by anyone else.
 - **AI output is checked before use.** Responses are validated against an expected structure, and anything malformed is rejected.
 - **The tool still works without AI.** If the AI service is unavailable, the coach, trend summary, calibration report, check-in prep and HR assistant fall back to rule-based answers and say so on screen. Refine feedback shows an error and leaves the draft untouched.
