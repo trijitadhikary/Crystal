@@ -55,7 +55,10 @@ export default function App() {
       <header className="top">
         <div className="brand">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2 4 9l8 13 8-13z" fill="currentColor" opacity=".9"/><path d="M4 9h16M12 2 9 9l3 13 3-13z" fill="none" stroke="var(--bg)" strokeWidth="1.2"/></svg>
-          <span>Crystal <b>Check-ins</b></span>
+          <span className="brand-name">
+            <span>Crystal <b>Check-ins</b></span>
+            <small>Designed by Trijit Adhikary</small>
+          </span>
         </div>
         {auth.user && (
           <div className="who">
@@ -76,9 +79,6 @@ export default function App() {
         {auth.user?.role === 'manager' && <ManagerDashboard manager={auth.user} />}
         {auth.user?.role === 'employee' && <EmployeeDashboard employee={auth.user} />}
       </main>
-      <footer style={{ textAlign: 'center', padding: '16px 12px 24px', color: 'var(--muted)', fontSize: '13px' }}>
-        Designed by Trijit Adhikary
-      </footer>
     </div>
   );
 }
