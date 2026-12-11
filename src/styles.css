@@ -24,6 +24,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px max(4vw,16px);background:#0c0d0e;color:#eceef0}
 .brand{display:flex;align-items:center;gap:10px;font-size:17px}.brand svg{color:var(--accent)}.brand b{font-weight:600}
+.brand-name{display:flex;flex-direction:column;line-height:1.2}.brand-name small{color:#9aa1aa;font-size:12px}
 .who{display:flex;align-items:center;gap:12px}.who-name{display:flex;flex-direction:column;text-align:right;font-size:14px;line-height:1.2}
 .who-name small{color:#9aa1aa}
 .top .btn.ghost{color:#eceef0;border-color:#3a3d42}
