@@ -263,7 +263,7 @@ It calls `listReviews(teamId, employeeId)`. RLS returns only that person's revie
 - **`npm run dev`:** local dev server with hot reload. It reads `.env.local`; copy `.env.production` to it to use the live project.
 - **`npm test`:** 18 unit tests with Node's built-in runner, covering month aggregation, completion counts, trends, score and payload edge cases, next-step detection and follow-up checks, calibration statistics, AI output validation, the pronoun check and error formatting.
 - **`npm run build`:** writes the static site to `dist/`, reading `.env.production`.
-- **GitHub Actions** (`.github/workflows/deploy.yml`): on every push to `main` or `claude/zealous-einstein-f45a4f` it runs `npm ci`, **`npm test`**, then `npm run build` with `BASE_PATH=/Crystal/` and deploys to GitHub Pages. A failing test stops the deploy.
+- **GitHub Actions** (`.github/workflows/deploy.yml`): on every push to `main` it runs `npm ci`, **`npm test`**, then `npm run build` with `BASE_PATH=/Crystal/` and deploys to GitHub Pages. A failing test stops the deploy.
 - **Supabase changes are separate.** Pushing changes to `supabase/schema.sql` or `supabase/functions/ai/index.ts` updates the repository only. Run the SQL in the Supabase SQL Editor and redeploy the function with the Supabase CLI or dashboard.
 
 ## 9. Adding a user

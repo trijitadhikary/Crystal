@@ -97,7 +97,7 @@ npm run dev
 On macOS or Linux, use `cp` instead of `copy`. `.env.local` points the local app at the live Supabase project, so anything you save locally appears on the website too. To use a different project, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` (see `.env.example`).
 
 ### 3. Hosting (GitHub Pages)
-Before the first deployment, open the repository's **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. The workflow at `.github/workflows/deploy.yml` then runs the tests, builds and deploys on every push to `main` or `claude/zealous-einstein-f45a4f`. If a test fails, nothing is deployed.
+Before the first deployment, open the repository's **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. The workflow at `.github/workflows/deploy.yml` then runs the tests, builds and deploys on every push to `main`. If a test fails, nothing is deployed.
 
 The production Supabase URL and publishable key live in `.env.production`. The publishable key is meant to be public; Row Level Security controls what each user can do.
 
