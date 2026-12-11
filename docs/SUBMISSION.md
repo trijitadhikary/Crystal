@@ -12,7 +12,7 @@ The sign-in page also has **Sign in as Alex**, **Sign in as Priya** and **Sign i
 
 ## 1. Overview
 
-Crystal Check-ins is a working prototype of an internal tool for monthly performance check-ins in a team of about 20 people. A manager scores each team member from 1 to 5 on Output Quality, Attendance and Teamwork, writes a comment, and submits one review per person per month. Employees sign in to see their own score history, a timeline of their manager's feedback, and a plain-English summary of how they are trending.
+Crystal Check-ins is a working prototype of an internal tool for monthly performance check-ins in a team of about 20 people. A manager scores each team member from 1 to 5 on Output Quality, Attendance and Teamwork, writes a comment, and submits one review per person per month. Employees sign in to see their own score history, a timeline of their manager's feedback with each month's next step, a plain-English summary of how they are trending, and suggestions to prepare for their next check-in.
 
 The app is a React single-page application hosted on GitHub Pages. Supabase provides sign-in, the Postgres database and a small server-side function that calls the AI model. Every push to the repository runs the test suite and redeploys the site automatically.
 
@@ -21,8 +21,8 @@ The app is a React single-page application hosted on GitHub Pages. Supabase prov
 | Requirement | What I built |
 |---|---|
 | **Simple login** | Email and password sign-in through Supabase Auth, with shared demo accounts for a manager and two employees. I went beyond hardcoded users; section 3 explains why. |
-| **Manager dashboard** | A team view showing how many people have been reviewed this month, the team average against last month, who has declined, and which reviews were submitted despite an AI warning. Selecting a person opens the review form: three 1–5 scores and a comment. Re-submitting a month updates that month's review instead of creating a duplicate. |
-| **Employee dashboard** | Headline stats, a chart of scores over time, an AI trend summary, and a timeline of every monthly review with the manager's comment, name and date. |
+| **Manager dashboard** | A team view showing how many people have been reviewed this month, the team average against last month, who has declined, and which reviews were submitted despite an AI warning. Selecting a person opens the review form: three 1–5 scores and a comment, with last month's next step shown above it. Re-submitting a month updates that month's review instead of creating a duplicate. A Calibration tab checks all of the manager's reviews for fairness, and an HR assistant answers questions about the team. |
+| **Employee dashboard** | Headline stats, a chart of scores over time, an AI trend summary, check-in preparation, and a timeline of every monthly review with the manager's comment, name, date and next step. |
 | **Supabase database** | A `reviews` table with one row per employee per month, holding the three scores, an average computed by the database, the comment, the employee, the manager and timestamps. The database itself enforces the 1–5 range, the month format, comment length and the one-review-per-month rule. |
 | **Meaningful use of a free AI API** | Seven AI features built into the actual review workflow (section 4), running on Groq's free tier. Three go beyond the brief's suggestions: next-step follow-through, a calibration and fairness report, and check-in preparation for employees. |
 
@@ -58,7 +58,7 @@ I wanted each AI feature to save the manager or employee real effort, or to impr
 
 The brief's suggestions are all covered above. The next three features are my own additions: the first two tackle problems that single reviews cannot show on their own, and the third gives employees their own use of the AI.
 
-**5. Next-step follow-through.** Monthly check-ins often fail because each month starts from scratch. Every review now ends with one next step, and the following month the review form shows that step above the comment box. The coach then checks whether the new comment says how it went. If it doesn't, the suggested rewrite opens with a placeholder asking for it. The step and the verdict are saved with the review. The employee's timeline shows each month's next step and whether the following review came back to it, so feedback reads as one continuing conversation rather than a series of unrelated notes. The step is also found by simple rules when the AI is unavailable, so older reviews and offline use still work.
+**5. Next-step follow-through.** Monthly check-ins often fail because each month starts from scratch. Each review should end with one next step (the coach points it out when one is missing), and the following month the review form shows that step above the comment box. The coach then checks whether the new comment says how it went. If it doesn't, the suggested rewrite opens with a placeholder asking for it. The step and the verdict are saved with the review. The employee's timeline shows each month's next step and whether the following review came back to it, so feedback reads as one continuing conversation rather than a series of unrelated notes. The step is also found by simple rules when the AI is unavailable, so older reviews and offline use still work.
 
 **6. Calibration and fairness report.** Some problems only appear across many reviews: scores bunched around 3 and 4, the same score copied across all three dimensions, the average creeping up for the same people, near-identical comments for different people, some people getting much less written feedback, and next steps that were never followed up. The app computes all of these figures in code and shows them straight away. The AI then explains what each pattern means for fairness and how confident to be, suggests a few calibration actions, and reads every comment for wording that judges personality or mentions personal life, with a behaviour-based alternative. To stop the model putting words in the manager's mouth, a wording flag is shown only if its quote really appears in that person's comment.
 
@@ -74,7 +74,7 @@ The brief's suggestions are all covered above. The next three features are my ow
 ## 5. Testing and quality
 
 - **Unit tests:** eighteen tests cover team aggregation, monthly completion counts, trend calculation, score and payload validation, next-step detection and follow-up checks, the calibration statistics, check-in preparation, AI output validation (including rejecting wording flags that misquote a comment), the pronoun check and error handling. They run on every push, and a failing test blocks the deployment.
-- **Browser tests:** I tested the manager and employee journeys end to end in a real browser, including sign-in, submitting a review, the AI coach and its follow-up check, the calibration report, the HR assistant and the trend summary, on desktop and phone-sized screens.
+- **Browser tests:** I tested the manager and employee journeys end to end in a real browser, including sign-in, submitting a review, the AI coach and its follow-up check, the calibration report, the HR assistant, the trend summary and check-in preparation, on desktop and phone-sized screens.
 - **Security checks:** I confirmed that each role sees only the data it should, and that the AI function rejects requests without a signed-in user.
 
 ## 6. Known limitations
@@ -82,6 +82,7 @@ The brief's suggestions are all covered above. The next three features are my ow
 - **Shared demo accounts:** anyone with these details can sign in as the demo manager and change reviews. Only fictional data should be entered.
 - **Data sent to the AI provider:** review comments and scores are sent to the provider for processing. Real employee data would need the provider's data-handling terms to be reviewed first.
 - **Password-reset emails:** Supabase's built-in email service only delivers to the project team's own addresses. Resets for other users would need a custom email provider.
+- **Free-tier AI limits:** Groq's free tier has rate limits. If it is unavailable, the function tries a slower keyless model, and after that the app falls back to its rule-based answers.
 - **Single team:** the database supports more than one team, but the interface and sample data are set up for one.
 
 ## 7. What I would do with more time
